@@ -30,7 +30,6 @@ import java.util.Objects;
 
 public class BearerToken {
     private static final Gson GSON = new GsonBuilder().serializeNulls().create();
-    private static final ApiClientBuilder API_CLIENT_BUILDER = new ApiClientBuilder();
     private final File credentialsFile;
     private final String credentialsString;
     private final Object ctx;
@@ -147,8 +146,8 @@ public class BearerToken {
             );
 
             String basePath = BaseUtils.getBaseURL(tokenUri.getAsString());
-            API_CLIENT_BUILDER.url(basePath);
-            ApiClient apiClient = API_CLIENT_BUILDER.token("token").build();
+            // A builder per request: a shared one lets concurrent requests overwrite each other's token host.
+            ApiClient apiClient = new ApiClientBuilder().url(basePath).token("token").build();
             AuthenticationClient authenticationApi = apiClient.authentication();
 
             GetAuthTokenRequest._FinalStage authTokenBuilder = GetAuthTokenRequest.builder().grantType(BaseConstants.GRANT_TYPE).assertion(signedUserJWT);

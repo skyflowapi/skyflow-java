@@ -19,6 +19,11 @@ public final class Constants extends BaseConstants {
 
     public static final class HttpUtilityExtra {
         public static final String SDK_GENERATED_PREFIX = "SDK-Generated-";
+        /**
+         * Connect timeout, and timeout for each read, of a connection call. Unlike the vault calls'
+         * 60 second limit on the whole call, a response that keeps arriving can take longer.
+         */
+        public static final int CONNECTION_TIMEOUT_MILLIS = 60_000;
         private HttpUtilityExtra() {}
     }
 

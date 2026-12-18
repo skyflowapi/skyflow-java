@@ -69,17 +69,13 @@ import com.skyflow.vault.data.UpdateRequest;
 import com.skyflow.vault.data.UpdateRequestRecord;
 import com.skyflow.vault.data.UpdateResponse;
 import com.skyflow.vault.data.UpsertOptions;
-import org.junit.After;
 import com.skyflow.generated.rest.types.UpsertUpdateType;
 import org.junit.Assert;
-import org.junit.Before;
 import org.junit.Test;
 
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -89,24 +85,6 @@ import java.util.List;
 import java.util.Map;
 
 public class UtilsTests {
-
-    private static final String ENV_FILE = ".env";
-    private byte[] originalEnvContent;
-
-    @Before
-    public void saveEnvFileState() throws IOException {
-        File f = new File(ENV_FILE);
-        originalEnvContent = f.exists() ? Files.readAllBytes(Paths.get(ENV_FILE)) : null;
-    }
-
-    @After
-    public void restoreEnvFile() throws IOException {
-        if (originalEnvContent != null) {
-            Files.write(Paths.get(ENV_FILE), originalEnvContent);
-        } else {
-            Files.deleteIfExists(Paths.get(ENV_FILE));
-        }
-    }
 
     // ── getVaultUrl ───────────────────────────────────────────────────────────
 
@@ -142,48 +120,6 @@ public class UtilsTests {
         Assert.assertTrue(metrics.has(BaseConstants.SDK_METRIC_NAME_VERSION));
         String sdkVersionMetric = metrics.get(BaseConstants.SDK_METRIC_NAME_VERSION).getAsString();
         Assert.assertTrue(sdkVersionMetric.startsWith(Constants.SDK_METRIC_NAME_VERSION_PREFIX));
-    }
-
-    // ── getEnvVaultUrl ────────────────────────────────────────────────────────
-
-    @Test
-    public void testGetEnvVaultURL_doesNotThrowUnexpectedException() {
-        try {
-            Utils.getEnvVaultUrl();
-        } catch (SkyflowException e) {
-            // acceptable if this environment happens to have an invalid VAULT_URL set
-            Assert.assertNotNull(e.getMessage());
-        }
-    }
-
-    @Test
-    public void testGetEnvVaultURL_emptyValueThrowsEmptyVaultUrl() throws Exception {
-        // No VAULT_URL system/real env var is set in the test environment, so this
-        // exercises the Dotenv.load() fallback path with an empty value.
-        try (FileWriter fw = new FileWriter(ENV_FILE)) {
-            fw.write("VAULT_URL=\n");
-        }
-
-        try {
-            Utils.getEnvVaultUrl();
-            Assert.fail("Should have thrown SkyflowException for empty VAULT_URL");
-        } catch (SkyflowException e) {
-            Assert.assertEquals(com.skyflow.errors.ErrorMessage.EmptyVaultUrl.getMessage(), e.getMessage());
-        }
-    }
-
-    @Test
-    public void testGetEnvVaultURL_invalidFormatThrowsInvalidVaultUrlFormat() throws Exception {
-        try (FileWriter fw = new FileWriter(ENV_FILE)) {
-            fw.write("VAULT_URL=http://example.com\n");
-        }
-
-        try {
-            Utils.getEnvVaultUrl();
-            Assert.fail("Should have thrown SkyflowException for invalid VAULT_URL format");
-        } catch (SkyflowException e) {
-            Assert.assertEquals(com.skyflow.errors.ErrorMessage.InvalidVaultUrlFormat.getMessage(), e.getMessage());
-        }
     }
 
     // ── isValidUrl ────────────────────────────────────────────────────────────

@@ -61,6 +61,24 @@ public class DetectControllerTests {
     }
 
     @Test
+    public void resolveVaultUrlIgnoresVaultUrlInEnvFile() throws Exception {
+        java.nio.file.Path envFile = java.nio.file.Paths.get(".env");
+        byte[] original = java.nio.file.Files.exists(envFile) ? java.nio.file.Files.readAllBytes(envFile) : null;
+        try {
+            java.nio.file.Files.write(envFile,
+                    "VAULT_URL=https://env.example.com\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            DetectController controller = new DetectController(vaultConfig("vault-a"), (Credentials) null);
+            Assert.assertEquals("https://cluster123.skyvault.skyflowapis.com", controller.resolveVaultUrl());
+        } finally {
+            if (original != null) {
+                java.nio.file.Files.write(envFile, original);
+            } else {
+                java.nio.file.Files.deleteIfExists(envFile);
+            }
+        }
+    }
+
+    @Test
     public void detectAccessorResolvesConfiguredVaults() throws SkyflowException {
         Skyflow client = Skyflow.builder()
                 .addVaultConfig(vaultConfig("vault-a"))
