@@ -2263,6 +2263,8 @@ public class InvokeConnectionSchema {
 
 **pathParams, queryParams, requestHeader, requestBody** are the JSON objects represented as HashMaps, that will be sent through the connection integration url.
 
+A connection call waits up to 60 seconds to connect, and up to 60 seconds for each read of the response. When either limit passes, `invoke` throws a `SkyflowException`. A response that keeps arriving can take longer than 60 seconds in total. These limits can't be changed.
+
 ### An [example](https://github.com/skyflowapi/skyflow-java/blob/main/samples/src/main/java/com/example/connection/InvokeConnectionExample.java) of invokeConnection
 
 ```java
