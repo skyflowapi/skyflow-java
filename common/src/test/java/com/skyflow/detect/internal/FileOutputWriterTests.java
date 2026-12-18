@@ -293,4 +293,108 @@ public class FileOutputWriterTests {
         Assert.assertEquals(".hidden", FileOutputWriter.stripExtension(".hidden"));
         Assert.assertEquals("output", FileOutputWriter.stripExtension(null));
     }
+
+    // ---- untrusted file types and path containment ----------------------------------------------
+
+    private static void assertOnlyFilesInside(File root, List<File> written) throws Exception {
+        String rootPath = root.getCanonicalPath();
+        for (File file : written) {
+            Assert.assertEquals(rootPath, file.getCanonicalFile().getParent());
+        }
+    }
+
+    @Test
+    public void typesWithPathSegmentsAreNeverUsedInTheName() throws Exception {
+        File out = folder.newFolder("out");
+        List<File> written = FileOutputWriter.write(Arrays.asList(
+                new FileOutput(b64("a"), "ENTITIES/../../escaped", null),
+                new FileOutput(b64("b"), "../../OBJECT_ENTITIES", null),
+                new FileOutput(b64("c"), "ENTITIES\\..\\x", null)),
+                TestDeidentifySource.BASE64, "scan.png", out.getPath());
+
+        Assert.assertEquals(3, written.size());
+        assertOnlyFilesInside(out, written);
+        Assert.assertEquals("processed-scan.bin", written.get(0).getName());
+        Assert.assertEquals("processed-scan.1.bin", written.get(1).getName());
+        Assert.assertEquals("processed-scan.2.bin", written.get(2).getName());
+        Assert.assertArrayEquals(new String[]{"out"}, folder.getRoot().list());
+    }
+
+    @Test
+    public void collidingUnknownTypeIsNotUsedInTheName() throws Exception {
+        File out = folder.newFolder("out");
+        List<File> written = FileOutputWriter.write(Arrays.asList(
+                new FileOutput(b64("a"), "REDACTED_FILE", DeidentifyFileDataFormat.TXT),
+                new FileOutput(b64("b"), "x/../../../escaped", DeidentifyFileDataFormat.TXT)),
+                TestDeidentifySource.BASE64, "notes.txt", out.getPath());
+        assertOnlyFilesInside(out, written);
+        Assert.assertEquals("processed-notes.txt", written.get(0).getName());
+        Assert.assertEquals("processed-notes.1.txt", written.get(1).getName());
+        Assert.assertArrayEquals(new String[]{"out"}, folder.getRoot().list());
+    }
+
+    @Test
+    public void typesThatOnlyContainEntitiesAreNotTreatedAsEntityOutputs() throws Exception {
+        List<File> written = FileOutputWriter.write(
+                Collections.singletonList(new FileOutput(b64("x"), "MY_ENTITIES", null)),
+                TestDeidentifySource.BASE64, "notes.txt", folder.getRoot().getPath());
+        Assert.assertEquals("processed-notes.bin", written.get(0).getName());
+    }
+
+    @Test
+    public void knownTypeAcceptsOnlyApiDefinedTypes() {
+        Assert.assertEquals("ENTITIES", FileOutputWriter.knownType("entities"));
+        Assert.assertEquals("OBJECT_ENTITIES", FileOutputWriter.knownType(" OBJECT_ENTITIES "));
+        Assert.assertEquals("REDACTED_TEXT", FileOutputWriter.knownType("REDACTED_TEXT"));
+        Assert.assertEquals("", FileOutputWriter.knownType(null));
+        Assert.assertEquals("", FileOutputWriter.knownType("ENTITIES/../x"));
+        Assert.assertEquals("", FileOutputWriter.knownType(".."));
+    }
+
+    @Test
+    public void pathOutsideTheOutputDirectoryIsRefused() throws Exception {
+        File out = folder.newFolder("out");
+        // "processed-" exists, so without the containment check the write would land in the parent folder
+        Assert.assertTrue(new File(out, "processed-").mkdir());
+        try {
+            FileOutputWriter.write(
+                    Collections.singletonList(new FileOutput(b64("x"), "REDACTED_TEXT", DeidentifyFileDataFormat.TXT)),
+                    TestDeidentifySource.BASE64, "/../../escaped.txt", out.getPath());
+            Assert.fail("expected SkyflowException");
+        } catch (SkyflowException e) {
+            Assert.assertTrue(e.getMessage(), e.getMessage().contains("outside the output directory"));
+        }
+        Assert.assertFalse(new File(folder.getRoot(), "escaped.txt").exists());
+        Assert.assertArrayEquals(new String[]{"out"}, folder.getRoot().list());
+    }
+
+    @Test
+    public void isInsideRejectsTheDirectoryItselfAndItsParents() throws Exception {
+        java.nio.file.Path root = folder.getRoot().getAbsoluteFile().toPath().normalize();
+        Assert.assertTrue(FileOutputWriter.isInside(root, new File(folder.getRoot(), "a.txt")));
+        Assert.assertFalse(FileOutputWriter.isInside(root, folder.getRoot()));
+        Assert.assertFalse(FileOutputWriter.isInside(root, new File(folder.getRoot(), "../a.txt")));
+        Assert.assertFalse(FileOutputWriter.isInside(root, new File(folder.getRoot(), "x/../../a.txt")));
+    }
+
+    @Test
+    public void symbolicLinkAtTheOutputNameIsNotFollowed() throws Exception {
+        File out = folder.newFolder("out");
+        File victim = folder.newFile("victim.txt");
+        Files.write(victim.toPath(), "original".getBytes());
+        try {
+            Files.createSymbolicLink(new File(out, "processed-notes.txt").toPath(), victim.toPath());
+        } catch (UnsupportedOperationException | java.io.IOException e) {
+            org.junit.Assume.assumeNoException("symbolic links are not supported here", e);
+        }
+        try {
+            FileOutputWriter.write(
+                    Collections.singletonList(new FileOutput(b64("server bytes"), "REDACTED_TEXT", DeidentifyFileDataFormat.TXT)),
+                    TestDeidentifySource.BASE64, "notes.txt", out.getPath());
+            Assert.fail("expected SkyflowException");
+        } catch (SkyflowException e) {
+            Assert.assertTrue(e.getMessage(), e.getMessage().contains("processed-notes.txt"));
+        }
+        Assert.assertEquals("original", new String(Files.readAllBytes(victim.toPath())));
+    }
 }

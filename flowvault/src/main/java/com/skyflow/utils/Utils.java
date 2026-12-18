@@ -115,10 +115,9 @@ import com.skyflow.vault.data.UploadFilesColumnResult;
 import com.skyflow.vault.data.UploadFilesResponse;
 import com.skyflow.vault.data.UpsertOptions;
 
-import io.github.cdimascio.dotenv.Dotenv;
+import okhttp3.HttpUrl;
 import okhttp3.MediaType;
 import okhttp3.RequestBody;
-import io.github.cdimascio.dotenv.DotenvException;
 
 public final class Utils extends BaseUtils {
 
@@ -136,26 +135,6 @@ public final class Utils extends BaseUtils {
         String sdkVersion = Constants.SDK_VERSION;
         details.addProperty(Constants.SDK_METRIC_NAME_VERSION, Constants.SDK_METRIC_NAME_VERSION_PREFIX + sdkVersion);
         return details;
-    }
-
-    public static String getEnvVaultUrl() throws SkyflowException {
-        try {
-            String vaultUrl = System.getenv("VAULT_URL");
-            if (vaultUrl == null) {
-                Dotenv dotenv = Dotenv.load();
-                vaultUrl = dotenv.get("VAULT_URL");
-            }
-            if (vaultUrl != null && vaultUrl.trim().isEmpty()) {
-                LogUtil.printErrorLog(ErrorLogs.EMPTY_VAULT_URL.getLog());
-                throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.EmptyVaultUrl.getMessage());
-            } else if (vaultUrl != null && !isValidUrl(vaultUrl)) {
-                LogUtil.printErrorLog(ErrorLogs.INVALID_VAULT_URL_FORMAT.getLog());
-                throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.InvalidVaultUrlFormat.getMessage());
-            }
-            return vaultUrl;
-        } catch (DotenvException e) {
-            return null;
-        }
     }
 
     public static boolean isValidUrl(String url) {
@@ -1775,6 +1754,32 @@ public final class Utils extends BaseUtils {
     /** Column error when the vault returned no signed URL for a requested column. */
     public static final String NO_SIGNED_URL_ERROR =
             "No signed URL was returned for this column; file was not uploaded.";
+
+    /** Column error when the vault returned a signed URL that is not an https URL with a host. */
+    public static final String INVALID_SIGNED_URL_ERROR =
+            "The signed URL returned for this column is not a valid https URL; file was not uploaded.";
+
+    /**
+     * True when a signed upload URL can be used: it parses, uses https and names a host. Anything
+     * else could send file contents in clear text or to an unintended destination.
+     */
+    public static boolean isValidSignedUrl(String signedUrl) {
+        if (signedUrl == null) {
+            return false;
+        }
+        String trimmed = signedUrl.trim();
+        // Checked on the raw text because the URL parser is lenient: it would read "https:///o"
+        // or "https:/o" as host "o".
+        if (!trimmed.regionMatches(true, 0, HTTPS_URL_PREFIX, 0, HTTPS_URL_PREFIX.length())
+                || trimmed.length() == HTTPS_URL_PREFIX.length()
+                || "/\\?#".indexOf(trimmed.charAt(HTTPS_URL_PREFIX.length())) >= 0) {
+            return false;
+        }
+        // Past the checks above the scheme is https and a host follows; it must also parse.
+        return HttpUrl.parse(trimmed) != null;
+    }
+
+    private static final String HTTPS_URL_PREFIX = "https://";
 
     /** Record error when some of a record's files were not uploaded; each column says why. */
     public static String uploadColumnsFailedError(int notUploaded, int total) {

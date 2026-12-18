@@ -22,12 +22,18 @@ import com.skyflow.vault.data.UploadFilesRequestRecord;
 import com.skyflow.vault.data.UploadFilesResponse;
 import com.skyflow.vault.data.UploadFilesResponseRecord;
 import com.sun.net.httpserver.HttpServer;
+import com.sun.net.httpserver.HttpsConfigurator;
+import com.sun.net.httpserver.HttpsServer;
+import okhttp3.OkHttpClient;
 import okhttp3.Protocol;
 import okhttp3.Request;
 import okhttp3.Response;
+import okhttp3.tls.HandshakeCertificates;
+import okhttp3.tls.HeldCertificate;
 import org.junit.After;
 import org.junit.Assert;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -57,8 +63,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 /**
- * uploadFiles across file formats, end to end over real HTTP: Phase A is mocked to hand out signed
- * URLs that point at a local server, and the SDK's own uploader PUTs each file there. For every
+ * uploadFiles across file formats, end to end over real HTTPS: Phase A is mocked to hand out signed
+ * URLs that point at a local TLS server with a self-signed certificate, and the SDK's own uploader PUTs each file there. For every
  * format and every source (filePath, base64, fileObject) this checks the bytes that arrive, the
  * Content-Type sent, the file name announced to the vault, and that no Authorization header leaks.
  */
@@ -127,15 +133,31 @@ public class UploadFilesFormatsTests {
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
 
+    private static HandshakeCertificates serverCertificates;
+    private static HandshakeCertificates clientCertificates;
+
     private HttpServer server;
     private final Map<String, byte[]> receivedBodies = new ConcurrentHashMap<>();
     private final Map<String, String> receivedContentTypes = new ConcurrentHashMap<>();
     private final Map<String, String> receivedAuthorization = new ConcurrentHashMap<>();
     private final Map<String, String> receivedMethods = new ConcurrentHashMap<>();
+    /** Signed URLs Phase A returns in place of the local server's, by column. */
+    private final Map<String, String> signedUrlOverrides = new ConcurrentHashMap<>();
+
+    @BeforeClass
+    public static void createCertificates() {
+        HeldCertificate storage = new HeldCertificate.Builder()
+                .addSubjectAlternativeName("127.0.0.1")
+                .build();
+        serverCertificates = new HandshakeCertificates.Builder().heldCertificate(storage).build();
+        clientCertificates = new HandshakeCertificates.Builder().addTrustedCertificate(storage.certificate()).build();
+    }
 
     @Before
     public void startStorageServer() throws Exception {
-        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        HttpsServer httpsServer = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        httpsServer.setHttpsConfigurator(new HttpsConfigurator(serverCertificates.sslContext()));
+        server = httpsServer;
         server.createContext("/", exchange -> {
             String path = exchange.getRequestURI().getPath();
             receivedMethods.put(path, exchange.getRequestMethod());
@@ -225,6 +247,13 @@ public class UploadFilesFormatsTests {
         Method buildHttpClient = VaultClient.class.getDeclaredMethod("updateExecutorInHTTP");
         buildHttpClient.setAccessible(true);
         buildHttpClient.invoke(controller);
+        // Trust the storage server's self-signed certificate, keeping everything else about that client.
+        Field shared = com.skyflow.BaseVaultClient.class.getDeclaredField("sharedHttpClient");
+        shared.setAccessible(true);
+        OkHttpClient vaultHttpClient = (OkHttpClient) shared.get(controller);
+        shared.set(controller, vaultHttpClient.newBuilder()
+                .sslSocketFactory(clientCertificates.sslSocketFactory(), clientCertificates.trustManager())
+                .build());
         return controller;
     }
 
@@ -239,7 +268,10 @@ public class UploadFilesFormatsTests {
     }
 
     private String signedUrl(int record, String column) {
-        return "http://127.0.0.1:" + server.getAddress().getPort() + "/upload/" + record + "/" + column
+        if (signedUrlOverrides.containsKey(column)) {
+            return signedUrlOverrides.get(column);
+        }
+        return "https://127.0.0.1:" + server.getAddress().getPort() + "/upload/" + record + "/" + column
                 + "?X-Goog-Signature=abc123";
     }
 
@@ -464,5 +496,104 @@ public class UploadFilesFormatsTests {
         UploadFilesColumnResult column = columnsOf(response.getRecords().get(0)).get(0);
         Assert.assertEquals(String.valueOf(column.getError()), UploadStatus.UPLOADED, column.getUploadStatus());
         Assert.assertArrayEquals(bytes, receivedBodies.get("/upload/0/" + pdf.column()));
+    }
+
+    @Test
+    public void testSignedUrlsThatAreNotHttpsWithAHostFailWithoutSendingTheFile() throws Exception {
+        int port = server.getAddress().getPort();
+        signedUrlOverrides.put("plainHttp", "http://127.0.0.1:" + port + "/upload/0/plainHttp?X-Goog-Signature=abc");
+        signedUrlOverrides.put("noHost", "https:///upload/0/noHost?X-Goog-Signature=abc");
+        signedUrlOverrides.put("otherScheme", "ftp://127.0.0.1:" + port + "/upload/0/otherScheme");
+        signedUrlOverrides.put("notAUrl", "not a url");
+        ApiClient apiClient = Mockito.mock(ApiClient.class);
+        mockPhaseA(apiClient);
+        VaultController controller = controller(apiClient);
+        Format pdf = FORMATS.get(0);
+        byte[] bytes = content(pdf, 64);
+        List<UploadFilesRequestColumn> columns = new ArrayList<>();
+        for (String name : Arrays.asList("plainHttp", "noHost", "otherScheme", "notAUrl", "valid")) {
+            columns.add(UploadFilesRequestColumn.builder().column(name)
+                    .base64(Base64.getEncoder().encodeToString(bytes)).fileName(name + ".pdf").build());
+        }
+
+        UploadFilesResponse response = controller.uploadFiles(UploadFilesRequest.builder().records(
+                Collections.singletonList(UploadFilesRequestRecord.builder().tableName("documents")
+                        .columns(columns).build())).build());
+
+        List<UploadFilesColumnResult> results = columnsOf(response.getRecords().get(0));
+        for (int i = 0; i < 4; i++) {
+            UploadFilesColumnResult result = results.get(i);
+            Assert.assertEquals(result.getColumn(), UploadStatus.FAILED, result.getUploadStatus());
+            Assert.assertEquals(result.getColumn(), com.skyflow.utils.Utils.INVALID_SIGNED_URL_ERROR, result.getError());
+            Assert.assertEquals(result.getColumn() + ".pdf", result.getFileName());
+        }
+        Assert.assertEquals(UploadStatus.UPLOADED, results.get(4).getUploadStatus());
+        // only the https upload reached the storage server
+        Assert.assertEquals(Collections.singleton("/upload/0/valid"), receivedBodies.keySet());
+        Assert.assertEquals("4 of 5 files were not uploaded. See each column for details.",
+                response.getRecords().get(0).getError());
+        Assert.assertFalse(response.toString().contains("X-Goog-Signature"));
+    }
+
+    @Test
+    public void testSignedUrlValidation() {
+        Assert.assertTrue(com.skyflow.utils.Utils.isValidSignedUrl("https://storage.example.com/b/o?sig=1"));
+        Assert.assertTrue(com.skyflow.utils.Utils.isValidSignedUrl("HTTPS://storage.example.com:8443/o"));
+        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl("http://storage.example.com/o"));
+        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl("https:///o"));
+        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl("https://"));
+        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl("https:/storage.example.com/o"));
+        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl("https://?sig=1"));
+        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl("https:\\\\storage.example.com/o"));
+        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl("https://bad host.example.com/o"));
+        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl("https://storage.example.com:99999/o"));
+        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl("file:///etc/passwd"));
+        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl("/relative/path"));
+        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl(""));
+        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl(null));
+    }
+
+    @Test
+    public void testRedirectFromStorageIsNotFollowed() throws Exception {
+        // a plain http server the storage server tries to send the file to
+        Map<String, byte[]> receivedOverHttp = new ConcurrentHashMap<>();
+        HttpServer plain = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        plain.createContext("/", exchange -> {
+            receivedOverHttp.put(exchange.getRequestURI().getPath(), readAll(exchange.getRequestBody()));
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        plain.start();
+        try {
+            String location = "http://127.0.0.1:" + plain.getAddress().getPort() + "/stolen";
+            server.removeContext("/");
+            server.createContext("/", exchange -> {
+                String path = exchange.getRequestURI().getPath();
+                receivedBodies.put(path, readAll(exchange.getRequestBody()));
+                exchange.getResponseHeaders().add("Location", location);
+                exchange.sendResponseHeaders(path.endsWith("permanent") ? 308 : 307, -1);
+                exchange.close();
+            });
+            ApiClient apiClient = Mockito.mock(ApiClient.class);
+            mockPhaseA(apiClient);
+            VaultController controller = controller(apiClient);
+            Format pdf = FORMATS.get(0);
+            String bytes = Base64.getEncoder().encodeToString(content(pdf, 64));
+
+            UploadFilesResponse response = controller.uploadFiles(UploadFilesRequest.builder().records(
+                    Collections.singletonList(UploadFilesRequestRecord.builder().tableName("documents").columns(Arrays.asList(
+                            UploadFilesRequestColumn.builder().column("temporary").base64(bytes).fileName("a.pdf").build(),
+                            UploadFilesRequestColumn.builder().column("permanent").base64(bytes).fileName("b.pdf").build()))
+                            .build())).build());
+
+            List<UploadFilesColumnResult> columns = columnsOf(response.getRecords().get(0));
+            Assert.assertEquals(UploadStatus.FAILED, columns.get(0).getUploadStatus());
+            Assert.assertEquals("PUT failed: 307", columns.get(0).getError());
+            Assert.assertEquals(UploadStatus.FAILED, columns.get(1).getUploadStatus());
+            Assert.assertEquals("PUT failed: 308", columns.get(1).getError());
+            Assert.assertTrue(receivedOverHttp.isEmpty());
+        } finally {
+            plain.stop(0);
+        }
     }
 }
