@@ -84,39 +84,34 @@ public final class FileOutputWriter {
                     directory.getPath(), null);
         }
         File rootFile = directory == null ? new File(".") : directory;
-        Path root;
-        try {
-            // Resolve the chosen directory once; every write below is made relative to this real path.
-            root = rootFile.getAbsoluteFile().toPath().toRealPath();
-        } catch (IOException e) {
-            throw writeFailure(ErrorLogs.OUTPUT_DIRECTORY_NOT_CREATED, BaseErrorMessage.FailedToWriteOutputFile,
-                    rootFile.getPath(), e);
-        }
         String base = stripExtension(inputFileName);
         Set<String> used = new HashSet<>();
-        try (DirectoryStream<Path> stream = Files.newDirectoryStream(root)) {
-            SecureDirectoryStream<Path> secure = stream instanceof SecureDirectoryStream
-                    ? (SecureDirectoryStream<Path>) stream : null;
-            for (FileOutput output : outputs) {
-                if (output == null || output.getProcessedFile() == null) {
-                    continue;
+        try {
+            // Resolve the chosen directory once; every write below is made relative to this real path.
+            Path root = rootFile.getAbsoluteFile().toPath().toRealPath();
+            try (DirectoryStream<Path> stream = Files.newDirectoryStream(root)) {
+                for (FileOutput output : outputs) {
+                    if (output == null || output.getProcessedFile() == null) {
+                        continue;
+                    }
+                    String name = fileName(base, output, used);
+                    File target = directory == null ? new File(name) : new File(directory, name);
+                    // A single path segment always resolves directly inside root.
+                    if (!isSingleComponent(name)) {
+                        throw writeFailure(ErrorLogs.OUTPUT_PATH_OUTSIDE_DIRECTORY,
+                                BaseErrorMessage.OutputPathOutsideDirectory, target.getPath(), null);
+                    }
+                    try {
+                        byte[] bytes = Base64.getDecoder().decode(output.getProcessedFile());
+                        writeFile(stream, root, name, bytes);
+                    } catch (IllegalArgumentException | IOException e) {
+                        throw writeFailure(ErrorLogs.OUTPUT_FILE_NOT_WRITTEN,
+                                BaseErrorMessage.FailedToWriteOutputFile, target.getPath(), e);
+                    }
+                    LogUtil.printInfoLog(BaseUtils.parameterizedString(InfoLogs.OUTPUT_FILE_WRITTEN.getLog(),
+                            target.getPath()));
+                    written.add(target);
                 }
-                String name = fileName(base, output, used);
-                File target = directory == null ? new File(name) : new File(directory, name);
-                if (!isSingleComponent(name) || !isInside(root, root.resolve(name).toFile())) {
-                    throw writeFailure(ErrorLogs.OUTPUT_PATH_OUTSIDE_DIRECTORY,
-                            BaseErrorMessage.OutputPathOutsideDirectory, target.getPath(), null);
-                }
-                try {
-                    byte[] bytes = Base64.getDecoder().decode(output.getProcessedFile());
-                    writeFile(secure, root, name, bytes);
-                } catch (IllegalArgumentException | IOException e) {
-                    throw writeFailure(ErrorLogs.OUTPUT_FILE_NOT_WRITTEN, BaseErrorMessage.FailedToWriteOutputFile,
-                            target.getPath(), e);
-                }
-                LogUtil.printInfoLog(BaseUtils.parameterizedString(InfoLogs.OUTPUT_FILE_WRITTEN.getLog(),
-                        target.getPath()));
-                written.add(target);
             }
         } catch (IOException e) {
             throw writeFailure(ErrorLogs.OUTPUT_DIRECTORY_NOT_CREATED, BaseErrorMessage.FailedToWriteOutputFile,
@@ -165,15 +160,17 @@ public final class FileOutputWriter {
 
     /**
      * Creates or truncates {@code name} in {@code root} and writes {@code bytes} to it, never
-     * following a symbolic link at {@code name}. With a {@link SecureDirectoryStream} the file is
-     * opened relative to the already-open directory, so the directory cannot be swapped underneath.
+     * following a symbolic link at {@code name}. When {@code directory} is a
+     * {@link SecureDirectoryStream} the file is opened relative to that already-open directory, so
+     * the directory cannot be swapped underneath; otherwise it falls back to {@code root/name}.
      */
-    private static void writeFile(SecureDirectoryStream<Path> secure, Path root, String name, byte[] bytes)
+    static void writeFile(DirectoryStream<Path> directory, Path root, String name, byte[] bytes)
             throws IOException {
-        if (secure == null) {
+        if (!(directory instanceof SecureDirectoryStream)) {
             Files.write(root.resolve(name), bytes, WRITE_OPTIONS.toArray(new OpenOption[0]));
             return;
         }
+        SecureDirectoryStream<Path> secure = (SecureDirectoryStream<Path>) directory;
         try (SeekableByteChannel channel = secure.newByteChannel(root.getFileSystem().getPath(name),
                 WRITE_OPTIONS)) {
             ByteBuffer buffer = ByteBuffer.wrap(bytes);
@@ -190,14 +187,6 @@ public final class FileOutputWriter {
     static boolean isSingleComponent(String name) {
         return name != null && !name.isEmpty() && name.indexOf('/') < 0 && name.indexOf('\\') < 0
                 && name.indexOf('\0') < 0 && !".".equals(name) && !"..".equals(name);
-    }
-
-    /**
-     * @return true if {@code target} resolves to a path strictly inside {@code root}
-     */
-    static boolean isInside(Path root, File target) {
-        Path resolved = target.getAbsoluteFile().toPath().normalize();
-        return !resolved.equals(root) && resolved.startsWith(root);
     }
 
     static String stripExtension(String fileName) {

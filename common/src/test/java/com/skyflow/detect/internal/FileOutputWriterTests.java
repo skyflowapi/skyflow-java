@@ -248,6 +248,37 @@ public class FileOutputWriterTests {
     }
 
     @Test
+    public void nullOutputDirectoryWritesToTheWorkingDirectory() throws Exception {
+        File expected = new File("processed-writer-null-dir-test.txt");
+        try {
+            List<File> written = FileOutputWriter.write(
+                    Collections.singletonList(new FileOutput(b64("x"), "REDACTED_TEXT", DeidentifyFileDataFormat.TXT)),
+                    TestDeidentifySource.BASE64, "writer-null-dir-test.txt", null);
+            Assert.assertEquals(expected, written.get(0));
+            Assert.assertTrue(expected.isFile());
+        } finally {
+            Files.deleteIfExists(expected.toPath());
+        }
+    }
+
+    @Test
+    public void unreadableOutputDirectoryIsReportedAsWriteFailure() throws Exception {
+        File out = folder.newFolder("locked");
+        org.junit.Assume.assumeTrue("permissions are not enforced here", out.setReadable(false, false));
+        try {
+            org.junit.Assume.assumeFalse("running as a user that ignores permissions", out.canRead());
+            FileOutputWriter.write(
+                    Collections.singletonList(new FileOutput(b64("x"), "REDACTED_TEXT", DeidentifyFileDataFormat.TXT)),
+                    TestDeidentifySource.BASE64, "notes.txt", out.getPath());
+            Assert.fail("expected SkyflowException");
+        } catch (SkyflowException e) {
+            Assert.assertTrue(e.getMessage(), e.getMessage().contains(out.getPath()));
+        } finally {
+            out.setReadable(true, false);
+        }
+    }
+
+    @Test
     public void outputDirectoryThatIsAFileIsReportedAsWriteFailure() throws Exception {
         File notADirectory = folder.newFile("blocker");
         try {
@@ -369,15 +400,6 @@ public class FileOutputWriterTests {
     }
 
     @Test
-    public void isInsideRejectsTheDirectoryItselfAndItsParents() throws Exception {
-        java.nio.file.Path root = folder.getRoot().getAbsoluteFile().toPath().normalize();
-        Assert.assertTrue(FileOutputWriter.isInside(root, new File(folder.getRoot(), "a.txt")));
-        Assert.assertFalse(FileOutputWriter.isInside(root, folder.getRoot()));
-        Assert.assertFalse(FileOutputWriter.isInside(root, new File(folder.getRoot(), "../a.txt")));
-        Assert.assertFalse(FileOutputWriter.isInside(root, new File(folder.getRoot(), "x/../../a.txt")));
-    }
-
-    @Test
     public void symbolicLinkAtTheOutputNameIsNotFollowed() throws Exception {
         File out = folder.newFolder("out");
         File victim = folder.newFile("victim.txt");
@@ -465,5 +487,28 @@ public class FileOutputWriterTests {
         Assert.assertFalse(FileOutputWriter.isSingleComponent("a/b"));
         Assert.assertFalse(FileOutputWriter.isSingleComponent("a\\b"));
         Assert.assertFalse(FileOutputWriter.isSingleComponent("a\0b"));
+    }
+
+    @Test
+    public void fallbackWriteWithoutSecureStreamWritesAndOverwrites() throws Exception {
+        java.nio.file.Path root = folder.getRoot().toPath().toRealPath();
+        FileOutputWriter.writeFile(null, root, "processed-a.txt", "first".getBytes());
+        FileOutputWriter.writeFile(null, root, "processed-a.txt", "2".getBytes());
+        Assert.assertEquals("2", new String(Files.readAllBytes(root.resolve("processed-a.txt"))));
+    }
+
+    @Test
+    public void fallbackWriteWithoutSecureStreamDoesNotFollowALink() throws Exception {
+        java.nio.file.Path root = folder.newFolder("out").toPath().toRealPath();
+        File victim = folder.newFile("victim.txt");
+        Files.write(victim.toPath(), "original".getBytes());
+        linkOrSkip(root.resolve("processed-a.txt").toFile(), victim);
+        try {
+            FileOutputWriter.writeFile(null, root, "processed-a.txt", "server bytes".getBytes());
+            Assert.fail("expected IOException");
+        } catch (java.io.IOException expected) {
+            // the link is refused, not followed
+        }
+        Assert.assertEquals("original", new String(Files.readAllBytes(victim.toPath())));
     }
 }
