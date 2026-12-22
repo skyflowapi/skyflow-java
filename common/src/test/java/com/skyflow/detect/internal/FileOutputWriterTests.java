@@ -397,4 +397,73 @@ public class FileOutputWriterTests {
         }
         Assert.assertEquals("original", new String(Files.readAllBytes(victim.toPath())));
     }
+
+    private static void linkOrSkip(File link, File target) {
+        try {
+            Files.createSymbolicLink(link.toPath(), target.toPath());
+        } catch (UnsupportedOperationException | java.io.IOException e) {
+            org.junit.Assume.assumeNoException("symbolic links are not supported here", e);
+        }
+    }
+
+    @Test
+    public void multiComponentInputNameThroughASymlinkedParentIsRefused() throws Exception {
+        File out = folder.newFolder("out");
+        File outside = folder.newFolder("outside");
+        File victim = new File(outside, "victim.txt");
+        Files.write(victim.toPath(), "original".getBytes());
+        // out/processed-link -> outside, so "link/victim.txt" would lexically stay inside out/
+        linkOrSkip(new File(out, "processed-link"), outside);
+        try {
+            FileOutputWriter.write(
+                    Collections.singletonList(new FileOutput(b64("server bytes"), "REDACTED_TEXT", null)),
+                    TestDeidentifySource.BASE64, "link/victim.txt", out.getPath());
+            Assert.fail("expected SkyflowException");
+        } catch (SkyflowException e) {
+            Assert.assertTrue(e.getMessage(), e.getMessage().contains("outside the output directory"));
+        }
+        Assert.assertEquals("original", new String(Files.readAllBytes(victim.toPath())));
+        Assert.assertArrayEquals(new String[]{"victim.txt"}, outside.list());
+    }
+
+    @Test
+    public void multiComponentInputNameIsRefusedEvenWithoutALink() throws Exception {
+        File out = folder.newFolder("out");
+        Assert.assertTrue(new File(out, "processed-sub").mkdir());
+        for (String input : new String[]{"sub/notes.txt", "sub\\notes.txt"}) {
+            try {
+                FileOutputWriter.write(
+                        Collections.singletonList(new FileOutput(b64("x"), "REDACTED_TEXT", DeidentifyFileDataFormat.TXT)),
+                        TestDeidentifySource.BASE64, input, out.getPath());
+                Assert.fail("expected SkyflowException for " + input);
+            } catch (SkyflowException e) {
+                Assert.assertTrue(e.getMessage(), e.getMessage().contains("outside the output directory"));
+            }
+        }
+        Assert.assertEquals(0, new File(out, "processed-sub").list().length);
+    }
+
+    @Test
+    public void symlinkedOutputDirectoryIsResolvedOnceAndWritesStayInItsTarget() throws Exception {
+        File real = folder.newFolder("real");
+        File link = new File(folder.getRoot(), "link");
+        linkOrSkip(link, real);
+        List<File> written = FileOutputWriter.write(
+                Collections.singletonList(new FileOutput(b64("x"), "REDACTED_TEXT", DeidentifyFileDataFormat.TXT)),
+                TestDeidentifySource.BASE64, "notes.txt", link.getPath());
+        Assert.assertEquals(new File(link, "processed-notes.txt"), written.get(0));
+        Assert.assertEquals("x", new String(Files.readAllBytes(new File(real, "processed-notes.txt").toPath())));
+    }
+
+    @Test
+    public void isSingleComponentRejectsSeparatorsAndDotNames() {
+        Assert.assertTrue(FileOutputWriter.isSingleComponent("processed-notes.txt"));
+        Assert.assertFalse(FileOutputWriter.isSingleComponent(null));
+        Assert.assertFalse(FileOutputWriter.isSingleComponent(""));
+        Assert.assertFalse(FileOutputWriter.isSingleComponent("."));
+        Assert.assertFalse(FileOutputWriter.isSingleComponent(".."));
+        Assert.assertFalse(FileOutputWriter.isSingleComponent("a/b"));
+        Assert.assertFalse(FileOutputWriter.isSingleComponent("a\\b"));
+        Assert.assertFalse(FileOutputWriter.isSingleComponent("a\0b"));
+    }
 }
