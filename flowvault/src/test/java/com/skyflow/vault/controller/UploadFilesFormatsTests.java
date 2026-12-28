@@ -553,36 +553,72 @@ public class UploadFilesFormatsTests {
         Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl(null));
     }
 
-    @Test
-    public void testRedirectToAnotherHttpsUrlIsFollowed() throws Exception {
+    /**
+     * Storage answers each column's PUT with the redirect code in the column name, pointing at
+     * /moved/..., which answers 200 to anything and records the method and body it got.
+     */
+    private UploadFilesResponse uploadThroughRedirects(Map<String, String> methods, String... columns)
+            throws Exception {
         server.removeContext("/");
         server.createContext("/", exchange -> {
             String path = exchange.getRequestURI().getPath();
+            byte[] body = readAll(exchange.getRequestBody());
             if (path.startsWith("/moved/")) {
-                receivedBodies.put(path, readAll(exchange.getRequestBody()));
+                methods.put(path, exchange.getRequestMethod());
+                receivedBodies.put(path, body);
                 exchange.sendResponseHeaders(200, -1);
             } else {
-                readAll(exchange.getRequestBody());
                 exchange.getResponseHeaders().add("Location", "https://127.0.0.1:"
                         + server.getAddress().getPort() + "/moved" + path);
-                exchange.sendResponseHeaders(307, -1);
+                exchange.sendResponseHeaders(Integer.parseInt(path.substring(path.length() - 3)), -1);
             }
             exchange.close();
         });
         ApiClient apiClient = Mockito.mock(ApiClient.class);
         mockPhaseA(apiClient);
-        VaultController controller = controller(apiClient);
-        byte[] pdf = content(FORMATS.get(0), 64);
+        String bytes = Base64.getEncoder().encodeToString(content(FORMATS.get(0), 64));
+        List<UploadFilesRequestColumn> requestColumns = new ArrayList<>();
+        for (String column : columns) {
+            requestColumns.add(UploadFilesRequestColumn.builder().column(column).base64(bytes)
+                    .fileName(column + ".pdf").build());
+        }
+        return controller(apiClient).uploadFiles(UploadFilesRequest.builder().records(
+                Collections.singletonList(UploadFilesRequestRecord.builder().tableName("documents")
+                        .columns(requestColumns).build())).build());
+    }
 
-        UploadFilesResponse response = controller.uploadFiles(UploadFilesRequest.builder().records(
-                Collections.singletonList(UploadFilesRequestRecord.builder().tableName("documents").columns(
-                        Collections.singletonList(UploadFilesRequestColumn.builder().column("doc")
-                                .base64(Base64.getEncoder().encodeToString(pdf)).fileName("a.pdf").build()))
-                        .build())).build());
+    @Test
+    public void testRedirectToAnotherHttpsUrlIsFollowed() throws Exception {
+        Map<String, String> methods = new ConcurrentHashMap<>();
+        UploadFilesResponse response = uploadThroughRedirects(methods, "r307", "r308");
 
-        Assert.assertEquals(UploadStatus.UPLOADED,
-                columnsOf(response.getRecords().get(0)).get(0).getUploadStatus());
-        Assert.assertArrayEquals(pdf, receivedBodies.get("/moved/upload/0/doc"));
+        List<UploadFilesColumnResult> columns = columnsOf(response.getRecords().get(0));
+        for (int i = 0; i < 2; i++) {
+            Assert.assertEquals(UploadStatus.UPLOADED, columns.get(i).getUploadStatus());
+        }
+        byte[] expected = content(FORMATS.get(0), 64);
+        Assert.assertEquals("PUT", methods.get("/moved/upload/0/r307"));
+        Assert.assertArrayEquals(expected, receivedBodies.get("/moved/upload/0/r307"));
+        Assert.assertEquals("PUT", methods.get("/moved/upload/0/r308"));
+        Assert.assertArrayEquals(expected, receivedBodies.get("/moved/upload/0/r308"));
+    }
+
+    @Test
+    public void testRedirectThatTurnsThePutIntoAGetIsAFailedUpload() throws Exception {
+        // On 301, 302 and 303 the HTTP client re-sends the request as a GET without the file, so
+        // a 200 from that GET must not count as an upload.
+        Map<String, String> methods = new ConcurrentHashMap<>();
+        UploadFilesResponse response = uploadThroughRedirects(methods, "r301", "r302", "r303");
+
+        List<UploadFilesColumnResult> columns = columnsOf(response.getRecords().get(0));
+        String[] codes = {"301", "302", "303"};
+        for (int i = 0; i < codes.length; i++) {
+            Assert.assertEquals(UploadStatus.FAILED, columns.get(i).getUploadStatus());
+            Assert.assertEquals("PUT failed: " + codes[i], columns.get(i).getError());
+            Assert.assertEquals("GET", methods.get("/moved/upload/0/r" + codes[i]));
+        }
+        Assert.assertEquals("3 of 3 files were not uploaded. See each column for details.",
+                response.getRecords().get(0).getError());
     }
 
     @Test

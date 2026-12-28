@@ -981,6 +981,10 @@ public final class VaultController extends VaultClient {
     private int putToSignedUrl(String signedUrl, RequestBody fileBody) throws IOException {
         Request request = new Request.Builder().url(signedUrl).put(fileBody).build();
         try (Response response = getSignedUrlHttpClient().newCall(request).execute()) {
+            // A 301, 302 or 303 turns the PUT into a GET without the file, so it was not stored.
+            if (!"PUT".equals(response.request().method()) && response.priorResponse() != null) {
+                return response.priorResponse().code();
+            }
             return response.code();
         }
     }
