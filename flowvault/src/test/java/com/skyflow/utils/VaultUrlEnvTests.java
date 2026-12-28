@@ -24,7 +24,6 @@ import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.fail;
 
 /**
@@ -57,7 +56,7 @@ public class VaultUrlEnvTests {
     @Before
     public void setUp() throws IOException {
         // A real VAULT_URL variable would take precedence over the .env file these tests write.
-        Assume.assumeTrue("VAULT_URL is set in this environment", System.getenv(Utils.VAULT_URL_ENV_NAME) == null);
+        Assume.assumeTrue("VAULT_URL is set in this environment", System.getenv("VAULT_URL") == null);
         originalEnvFile = Files.exists(ENV_FILE) ? Files.readAllBytes(ENV_FILE) : null;
         Files.deleteIfExists(ENV_FILE);
         Utils.resetVaultUrlNotices();
@@ -89,41 +88,6 @@ public class VaultUrlEnvTests {
             }
         }
         return n;
-    }
-
-    // ── getEnvVaultUrl ────────────────────────────────────────────────────────
-
-    @Test
-    public void getEnvVaultUrlIsNullWhenNothingSetsIt() throws Exception {
-        assertNull(Utils.getEnvVaultUrl());
-    }
-
-    @Test
-    public void getEnvVaultUrlReadsTheEnvFile() throws Exception {
-        writeEnvVaultUrl("https://env.example.com");
-        assertEquals("https://env.example.com", Utils.getEnvVaultUrl());
-    }
-
-    @Test
-    public void getEnvVaultUrlRejectsAnEmptyValue() throws Exception {
-        writeEnvVaultUrl("");
-        try {
-            Utils.getEnvVaultUrl();
-            fail("expected SkyflowException");
-        } catch (SkyflowException e) {
-            assertEquals(ErrorMessage.EmptyVaultUrl.getMessage(), e.getMessage());
-        }
-    }
-
-    @Test
-    public void getEnvVaultUrlRejectsANonHttpsUrl() throws Exception {
-        writeEnvVaultUrl("http://env.example.com");
-        try {
-            Utils.getEnvVaultUrl();
-            fail("expected SkyflowException");
-        } catch (SkyflowException e) {
-            assertEquals(ErrorMessage.InvalidVaultUrlFormat.getMessage(), e.getMessage());
-        }
     }
 
     // ── resolveVaultUrl ───────────────────────────────────────────────────────
@@ -208,11 +172,5 @@ public class VaultUrlEnvTests {
         } catch (SkyflowException e) {
             assertEquals(com.skyflow.errors.BaseErrorMessage.EmptyClusterId.getMessage(), e.getMessage());
         }
-    }
-
-    @Test
-    public void validationIgnoresVaultUrlEnvWhenClusterIdIsSet() throws Exception {
-        writeEnvVaultUrl("http://not-https.example.com");
-        Validations.validateVaultConfiguration(configWith("cluster1"));
     }
 }

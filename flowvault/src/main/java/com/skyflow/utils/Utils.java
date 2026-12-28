@@ -117,10 +117,10 @@ import com.skyflow.vault.data.UploadFilesResponse;
 import com.skyflow.vault.data.UpsertOptions;
 
 import io.github.cdimascio.dotenv.Dotenv;
-import io.github.cdimascio.dotenv.DotenvException;
 import okhttp3.HttpUrl;
 import okhttp3.MediaType;
 import okhttp3.RequestBody;
+import io.github.cdimascio.dotenv.DotenvException;
 
 public final class Utils extends BaseUtils {
 
@@ -140,7 +140,7 @@ public final class Utils extends BaseUtils {
         return details;
     }
 
-    public static final String VAULT_URL_ENV_NAME = "VAULT_URL";
+    private static final String VAULT_URL_ENV_NAME = "VAULT_URL";
 
     private static final AtomicBoolean VAULT_URL_DEPRECATION_LOGGED = new AtomicBoolean();
     private static final AtomicBoolean VAULT_URL_IGNORED_LOGGED = new AtomicBoolean();
@@ -151,15 +151,23 @@ public final class Utils extends BaseUtils {
      */
     @Deprecated
     public static String getEnvVaultUrl() throws SkyflowException {
-        String vaultUrl = readEnvVaultUrl();
-        if (vaultUrl != null && vaultUrl.trim().isEmpty()) {
-            LogUtil.printErrorLog(ErrorLogs.EMPTY_VAULT_URL.getLog());
-            throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.EmptyVaultUrl.getMessage());
-        } else if (vaultUrl != null && !isValidUrl(vaultUrl)) {
-            LogUtil.printErrorLog(ErrorLogs.INVALID_VAULT_URL_FORMAT.getLog());
-            throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.InvalidVaultUrlFormat.getMessage());
+        try {
+            String vaultUrl = System.getenv("VAULT_URL");
+            if (vaultUrl == null) {
+                Dotenv dotenv = Dotenv.load();
+                vaultUrl = dotenv.get("VAULT_URL");
+            }
+            if (vaultUrl != null && vaultUrl.trim().isEmpty()) {
+                LogUtil.printErrorLog(ErrorLogs.EMPTY_VAULT_URL.getLog());
+                throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.EmptyVaultUrl.getMessage());
+            } else if (vaultUrl != null && !isValidUrl(vaultUrl)) {
+                LogUtil.printErrorLog(ErrorLogs.INVALID_VAULT_URL_FORMAT.getLog());
+                throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.InvalidVaultUrlFormat.getMessage());
+            }
+            return vaultUrl;
+        } catch (DotenvException e) {
+            return null;
         }
-        return vaultUrl;
     }
 
     static String readEnvVaultUrl() {
