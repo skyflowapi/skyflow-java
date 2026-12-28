@@ -123,7 +123,6 @@ public class VaultClient extends BaseVaultClient<VaultConfig> {
             builder.interceptors().clear();
             builder.networkInterceptors().clear();
             signedUrlHttpClient = builder.callTimeout(0, TimeUnit.SECONDS)
-                    .followRedirects(true)
                     .followSslRedirects(false)
                     .build();
             signedUrlHttpClientBase = sharedHttpClient;

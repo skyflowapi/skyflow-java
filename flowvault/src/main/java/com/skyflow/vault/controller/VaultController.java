@@ -932,7 +932,7 @@ public final class VaultController extends VaultClient {
                         Utils.NO_SIGNED_URL_ERROR)));
                 continue;
             }
-            if (!Utils.isValidSignedUrl(signedUrl.toString())) {
+            if (!Utils.isValidUrl(signedUrl.toString())) {
                 LogUtil.printErrorLog(Utils.parameterizedString(
                         ErrorLogs.INVALID_SIGNED_URL.getLog(), column.getColumn()));
                 columns.add(CompletableFuture.completedFuture(new UploadFilesColumnResult(

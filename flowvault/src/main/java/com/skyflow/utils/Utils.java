@@ -60,6 +60,7 @@ import com.skyflow.generated.rest.types.UpdateRecordData;
 import com.skyflow.generated.rest.types.Upsert;
 import com.skyflow.generated.rest.types.UpsertUpdateType;
 import com.skyflow.logs.ErrorLogs;
+import com.skyflow.logs.WarningLogs;
 import com.skyflow.utils.logger.LogUtil;
 import com.skyflow.vault.data.BulkDeleteTokensRequest;
 import com.skyflow.vault.data.BulkDeleteTokensResponse;
@@ -117,7 +118,6 @@ import com.skyflow.vault.data.UploadFilesResponse;
 import com.skyflow.vault.data.UpsertOptions;
 
 import io.github.cdimascio.dotenv.Dotenv;
-import okhttp3.HttpUrl;
 import okhttp3.MediaType;
 import okhttp3.RequestBody;
 import io.github.cdimascio.dotenv.DotenvException;
@@ -143,7 +143,7 @@ public final class Utils extends BaseUtils {
     private static final String VAULT_URL_ENV_NAME = "VAULT_URL";
 
     private static final AtomicBoolean VAULT_URL_DEPRECATION_LOGGED = new AtomicBoolean();
-    private static final AtomicBoolean VAULT_URL_IGNORED_LOGGED = new AtomicBoolean();
+    private static final AtomicBoolean VAULT_URL_IGNORED_CHECKED = new AtomicBoolean();
 
     /**
      * @deprecated {@code VAULT_URL} is used only when VaultConfig sets neither vaultUrl nor
@@ -151,23 +151,15 @@ public final class Utils extends BaseUtils {
      */
     @Deprecated
     public static String getEnvVaultUrl() throws SkyflowException {
-        try {
-            String vaultUrl = System.getenv("VAULT_URL");
-            if (vaultUrl == null) {
-                Dotenv dotenv = Dotenv.load();
-                vaultUrl = dotenv.get("VAULT_URL");
-            }
-            if (vaultUrl != null && vaultUrl.trim().isEmpty()) {
-                LogUtil.printErrorLog(ErrorLogs.EMPTY_VAULT_URL.getLog());
-                throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.EmptyVaultUrl.getMessage());
-            } else if (vaultUrl != null && !isValidUrl(vaultUrl)) {
-                LogUtil.printErrorLog(ErrorLogs.INVALID_VAULT_URL_FORMAT.getLog());
-                throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.InvalidVaultUrlFormat.getMessage());
-            }
-            return vaultUrl;
-        } catch (DotenvException e) {
-            return null;
+        String vaultUrl = readEnvVaultUrl();
+        if (vaultUrl != null && vaultUrl.trim().isEmpty()) {
+            LogUtil.printErrorLog(ErrorLogs.EMPTY_VAULT_URL.getLog());
+            throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.EmptyVaultUrl.getMessage());
+        } else if (vaultUrl != null && !isValidUrl(vaultUrl)) {
+            LogUtil.printErrorLog(ErrorLogs.INVALID_VAULT_URL_FORMAT.getLog());
+            throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.InvalidVaultUrlFormat.getMessage());
         }
+        return vaultUrl;
     }
 
     static String readEnvVaultUrl() {
@@ -188,28 +180,25 @@ public final class Utils extends BaseUtils {
         boolean hasVaultUrl = vaultUrl != null && !vaultUrl.isEmpty();
         boolean hasClusterId = clusterId != null && !clusterId.trim().isEmpty();
         if (hasVaultUrl || hasClusterId) {
-            if (readEnvVaultUrl() != null) {
-                logOnce(VAULT_URL_IGNORED_LOGGED, ErrorLogs.VAULT_URL_ENV_IGNORED);
+            // VAULT_URL used to override the config: say once that it no longer does.
+            if (VAULT_URL_IGNORED_CHECKED.compareAndSet(false, true) && readEnvVaultUrl() != null) {
+                LogUtil.printWarningLog(WarningLogs.VAULT_URL_ENV_IGNORED.getLog());
             }
             return hasVaultUrl ? vaultUrl : getVaultUrl(clusterId, env);
         }
         String envVaultUrl = getEnvVaultUrl();
         if (envVaultUrl != null) {
-            logOnce(VAULT_URL_DEPRECATION_LOGGED, ErrorLogs.VAULT_URL_ENV_DEPRECATED);
+            if (VAULT_URL_DEPRECATION_LOGGED.compareAndSet(false, true)) {
+                LogUtil.printWarningLog(WarningLogs.VAULT_URL_ENV_DEPRECATED.getLog());
+            }
             return envVaultUrl;
         }
         return getVaultUrl(clusterId, env);
     }
 
-    private static void logOnce(AtomicBoolean logged, ErrorLogs log) {
-        if (logged.compareAndSet(false, true)) {
-            LogUtil.printErrorLog(log.getLog());
-        }
-    }
-
     static void resetVaultUrlNotices() {
         VAULT_URL_DEPRECATION_LOGGED.set(false);
-        VAULT_URL_IGNORED_LOGGED.set(false);
+        VAULT_URL_IGNORED_CHECKED.set(false);
     }
 
     public static boolean isValidUrl(String url) {
@@ -1832,23 +1821,6 @@ public final class Utils extends BaseUtils {
 
     public static final String INVALID_SIGNED_URL_ERROR =
             "The signed URL returned for this column is not a valid https URL; file was not uploaded.";
-
-    /** True when the signed upload URL is https and names a host. */
-    public static boolean isValidSignedUrl(String signedUrl) {
-        if (signedUrl == null) {
-            return false;
-        }
-        String trimmed = signedUrl.trim();
-        // Checked on the raw text: the URL parser would read "https:///o" as host "o".
-        if (!trimmed.regionMatches(true, 0, HTTPS_URL_PREFIX, 0, HTTPS_URL_PREFIX.length())
-                || trimmed.length() == HTTPS_URL_PREFIX.length()
-                || "/\\?#".indexOf(trimmed.charAt(HTTPS_URL_PREFIX.length())) >= 0) {
-            return false;
-        }
-        return HttpUrl.parse(trimmed) != null;
-    }
-
-    private static final String HTTPS_URL_PREFIX = "https://";
 
     /** Record error when some of a record's files were not uploaded; each column says why. */
     public static String uploadColumnsFailedError(int notUploaded, int total) {

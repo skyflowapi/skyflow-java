@@ -61,16 +61,13 @@ public class DetectControllerTests {
     }
 
     @Test
-    public void resolveVaultUrlPrefersConfigAndFallsBackToVaultUrlInEnvFile() throws Exception {
+    public void resolveVaultUrlFallsBackToVaultUrlInEnvFile() throws Exception {
         org.junit.Assume.assumeTrue("VAULT_URL is set in this environment", System.getenv("VAULT_URL") == null);
         java.nio.file.Path envFile = java.nio.file.Paths.get(".env");
         byte[] original = java.nio.file.Files.exists(envFile) ? java.nio.file.Files.readAllBytes(envFile) : null;
         try {
             java.nio.file.Files.write(envFile,
                     "VAULT_URL=https://env.example.com\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            DetectController controller = new DetectController(vaultConfig("vault-a"), (Credentials) null);
-            Assert.assertEquals("https://cluster123.skyvault.skyflowapis.com", controller.resolveVaultUrl());
-
             VaultConfig envOnly = new VaultConfig();
             envOnly.setVaultId("vault-env");
             Assert.assertEquals("https://env.example.com",

@@ -147,15 +147,19 @@ public class Validations extends BaseValidations {
                 LogUtil.printErrorLog(ErrorLogs.INVALID_VAULT_URL_FORMAT.getLog());
                 throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.InvalidVaultUrlFormat.getMessage());
             }
-        } else if (Utils.getEnvVaultUrl() == null) {
+        } else if ((clusterId == null || clusterId.trim().isEmpty()) && !hasEnvVaultUrl()) {
             if (clusterId == null) {
                 LogUtil.printErrorLog(ErrorLogs.EITHER_VAULT_URL_OR_CLUSTER_ID_REQUIRED.getLog());
                 throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.EitherVaultUrlOrClusterIdRequired.getMessage());
-            } else if (clusterId.trim().isEmpty()) {
-                LogUtil.printErrorLog(ErrorLogs.EMPTY_CLUSTER_ID.getLog());
-                throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), BaseErrorMessage.EmptyClusterId.getMessage());
             }
+            LogUtil.printErrorLog(ErrorLogs.EMPTY_CLUSTER_ID.getLog());
+            throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), BaseErrorMessage.EmptyClusterId.getMessage());
         }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static boolean hasEnvVaultUrl() throws SkyflowException {
+        return Utils.getEnvVaultUrl() != null;
     }
 
 

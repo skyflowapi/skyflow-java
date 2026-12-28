@@ -64,8 +64,6 @@ public enum ErrorLogs {
     INVALID_CONTEXT_MAP_KEY("Invalid credentials. Context map key '%s1' contains invalid characters."),
     EMPTY_VAULT_URL("Invalid vault config. Vault URL can not be empty."),
     INVALID_VAULT_URL_FORMAT("Invalid vault config. Vault URL format is incorrect"),
-    VAULT_URL_ENV_DEPRECATED("The VAULT_URL environment variable is deprecated and will be removed in a future release. Set vaultUrl or clusterId in VaultConfig instead."),
-    VAULT_URL_ENV_IGNORED("The VAULT_URL environment variable is ignored because VaultConfig sets vaultUrl or clusterId. Remove VAULT_URL to silence this message."),
 
     // Bearer token generation
     INVALID_BEARER_TOKEN("Bearer token is invalid or expired."),

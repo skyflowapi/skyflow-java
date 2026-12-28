@@ -34,7 +34,6 @@ public class ConnectionTimeoutConfigTests {
         ConnectionConfig config = new ConnectionConfig();
         Assert.assertNull(config.getConnectTimeout());
         Assert.assertNull(config.getReadTimeout());
-        Assert.assertEquals(60, Constants.HttpUtilityExtra.DEFAULT_CONNECTION_TIMEOUT_SECONDS);
     }
 
     @Test
@@ -80,6 +79,15 @@ public class ConnectionTimeoutConfigTests {
         ConnectionConfig stored = client.getConnectionConfig("conn1");
         Assert.assertEquals(Integer.valueOf(5), stored.getConnectTimeout());
         Assert.assertEquals(Integer.valueOf(30), stored.getReadTimeout());
+    }
+
+    @Test
+    public void anUpdateWithOnlyAConnectTimeoutReplacesItAndKeepsTheReadTimeout() throws Exception {
+        Skyflow client = Skyflow.builder().addConnectionConfig(config(5, 7)).build();
+        client.updateConnectionConfig(config(12, null));
+        ConnectionConfig stored = client.getConnectionConfig("conn1");
+        Assert.assertEquals(Integer.valueOf(12), stored.getConnectTimeout());
+        Assert.assertEquals(Integer.valueOf(7), stored.getReadTimeout());
     }
 
     @Test

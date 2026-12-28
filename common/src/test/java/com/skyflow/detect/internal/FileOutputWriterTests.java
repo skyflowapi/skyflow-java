@@ -262,20 +262,47 @@ public class FileOutputWriterTests {
     }
 
     @Test
-    public void unreadableOutputDirectoryIsReportedAsWriteFailure() throws Exception {
-        File out = folder.newFolder("locked");
+    public void outputDirectoryThatCanBeWrittenButNotListedStillGetsTheFiles() throws Exception {
+        File out = folder.newFolder("writeonly");
         org.junit.Assume.assumeTrue("permissions are not enforced here", out.setReadable(false, false));
         try {
             org.junit.Assume.assumeFalse("running as a user that ignores permissions", out.canRead());
-            FileOutputWriter.write(
+            List<File> written = FileOutputWriter.write(
                     Collections.singletonList(new FileOutput(b64("x"), "REDACTED_TEXT", DeidentifyFileDataFormat.TXT)),
                     TestDeidentifySource.BASE64, "notes.txt", out.getPath());
-            Assert.fail("expected SkyflowException");
-        } catch (SkyflowException e) {
-            Assert.assertTrue(e.getMessage(), e.getMessage().contains(out.getPath()));
+            Assert.assertEquals(1, written.size());
+            out.setReadable(true, false);
+            Assert.assertEquals("x", new String(Files.readAllBytes(new File(out, "processed-notes.txt").toPath())));
         } finally {
             out.setReadable(true, false);
         }
+    }
+
+    @Test
+    public void nothingToWriteDoesNotTouchTheOutputDirectory() throws Exception {
+        File out = folder.newFolder("locked");
+        org.junit.Assume.assumeTrue("permissions are not enforced here", out.setReadable(false, false)
+                && out.setExecutable(false, false));
+        try {
+            List<File> written = FileOutputWriter.write(
+                    Arrays.asList(null, new FileOutput(null, "REDACTED_TEXT", DeidentifyFileDataFormat.TXT)),
+                    TestDeidentifySource.BASE64, "notes.txt", out.getPath());
+            Assert.assertTrue(written.isEmpty());
+        } finally {
+            out.setExecutable(true, false);
+            out.setReadable(true, false);
+        }
+    }
+
+    @Test
+    public void backslashInTheInputNameIsAnOrdinaryCharacterOutsideWindows() throws Exception {
+        org.junit.Assume.assumeTrue("backslash is a separator on Windows", File.separatorChar == '/');
+        File out = folder.newFolder("out");
+        List<File> written = FileOutputWriter.write(
+                Collections.singletonList(new FileOutput(b64("x"), "REDACTED_TEXT", DeidentifyFileDataFormat.TXT)),
+                TestDeidentifySource.BASE64, "a\\b.txt", out.getPath());
+        Assert.assertEquals("processed-a\\b.txt", written.get(0).getName());
+        Assert.assertArrayEquals(new String[]{"processed-a\\b.txt"}, out.list());
     }
 
     @Test
@@ -466,7 +493,9 @@ public class FileOutputWriterTests {
     public void multiComponentInputNameIsRefusedEvenWithoutALink() throws Exception {
         File out = folder.newFolder("out");
         Assert.assertTrue(new File(out, "processed-sub").mkdir());
-        for (String input : new String[]{"sub/notes.txt", "sub\\notes.txt"}) {
+        String[] inputs = File.separatorChar == '\\'
+                ? new String[]{"sub/notes.txt", "sub\\notes.txt"} : new String[]{"sub/notes.txt"};
+        for (String input : inputs) {
             try {
                 FileOutputWriter.write(
                         Collections.singletonList(new FileOutput(b64("x"), "REDACTED_TEXT", DeidentifyFileDataFormat.TXT)),
@@ -499,7 +528,8 @@ public class FileOutputWriterTests {
         Assert.assertFalse(FileOutputWriter.isSingleComponent("."));
         Assert.assertFalse(FileOutputWriter.isSingleComponent(".."));
         Assert.assertFalse(FileOutputWriter.isSingleComponent("a/b"));
-        Assert.assertFalse(FileOutputWriter.isSingleComponent("a\\b"));
+        Assert.assertFalse(FileOutputWriter.isSingleComponent("a\\b", '\\'));
+        Assert.assertTrue(FileOutputWriter.isSingleComponent("a\\b", '/'));
         Assert.assertFalse(FileOutputWriter.isSingleComponent("a\0b"));
     }
 

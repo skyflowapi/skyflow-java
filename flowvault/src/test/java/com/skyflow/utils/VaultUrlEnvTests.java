@@ -4,7 +4,8 @@ import com.skyflow.config.VaultConfig;
 import com.skyflow.enums.Env;
 import com.skyflow.errors.ErrorMessage;
 import com.skyflow.errors.SkyflowException;
-import com.skyflow.logs.ErrorLogs;
+import com.skyflow.enums.LogLevel;
+import com.skyflow.logs.WarningLogs;
 import com.skyflow.utils.logger.LogUtil;
 import com.skyflow.utils.validations.Validations;
 import org.junit.After;
@@ -28,7 +29,7 @@ import static org.junit.Assert.fail;
 
 /**
  * The deprecated VAULT_URL setting: VaultConfig always wins, VAULT_URL is only a fallback, and
- * both using it and ignoring it are logged once.
+ * both using it and ignoring it are logged once, as warnings.
  */
 @SuppressWarnings("deprecation")
 public class VaultUrlEnvTests {
@@ -37,11 +38,11 @@ public class VaultUrlEnvTests {
     private static final String CLUSTER_URL = "https://cluster1.skyvault.skyflowapis.dev";
 
     private byte[] originalEnvFile;
-    private final List<String> errorLogs = new ArrayList<>();
+    private final List<String> logs = new ArrayList<>();
     private final Handler capture = new Handler() {
         @Override
         public void publish(LogRecord record) {
-            errorLogs.add(record.getMessage());
+            logs.add(record.getMessage());
         }
 
         @Override
@@ -60,14 +61,15 @@ public class VaultUrlEnvTests {
         originalEnvFile = Files.exists(ENV_FILE) ? Files.readAllBytes(ENV_FILE) : null;
         Files.deleteIfExists(ENV_FILE);
         Utils.resetVaultUrlNotices();
-        LogUtil.printErrorLog("vault url env tests");  // makes sure the logger is set up
+        LogUtil.setupLogger(LogLevel.WARN);  // the notices are warnings
         Logger.getLogger(LogUtil.class.getName()).addHandler(capture);
-        errorLogs.clear();
+        logs.clear();
     }
 
     @After
     public void tearDown() throws IOException {
         Logger.getLogger(LogUtil.class.getName()).removeHandler(capture);
+        LogUtil.setupLogger(LogLevel.ERROR);
         Utils.resetVaultUrlNotices();
         if (originalEnvFile != null) {
             Files.write(ENV_FILE, originalEnvFile);
@@ -80,9 +82,9 @@ public class VaultUrlEnvTests {
         Files.write(ENV_FILE, ("VAULT_URL=" + url + "\n").getBytes(StandardCharsets.UTF_8));
     }
 
-    private int count(ErrorLogs log) {
+    private int count(WarningLogs log) {
         int n = 0;
-        for (String message : errorLogs) {
+        for (String message : logs) {
             if (message.contains(log.getLog())) {
                 n++;
             }
@@ -99,8 +101,8 @@ public class VaultUrlEnvTests {
                 Utils.resolveVaultUrl("https://config.example.com", null, Env.DEV));
         assertEquals("https://config.example.com",
                 Utils.resolveVaultUrl("https://config.example.com", "cluster1", Env.DEV));
-        assertEquals(1, count(ErrorLogs.VAULT_URL_ENV_IGNORED));
-        assertEquals(0, count(ErrorLogs.VAULT_URL_ENV_DEPRECATED));
+        assertEquals(1, count(WarningLogs.VAULT_URL_ENV_IGNORED));
+        assertEquals(0, count(WarningLogs.VAULT_URL_ENV_DEPRECATED));
     }
 
     @Test
@@ -120,15 +122,23 @@ public class VaultUrlEnvTests {
         writeEnvVaultUrl("https://env.example.com");
         assertEquals("https://env.example.com", Utils.resolveVaultUrl(null, null, Env.DEV));
         assertEquals("https://env.example.com", Utils.resolveVaultUrl("", "  ", Env.DEV));
-        assertEquals(1, count(ErrorLogs.VAULT_URL_ENV_DEPRECATED));
-        assertEquals(0, count(ErrorLogs.VAULT_URL_ENV_IGNORED));
+        assertEquals(1, count(WarningLogs.VAULT_URL_ENV_DEPRECATED));
+        assertEquals(0, count(WarningLogs.VAULT_URL_ENV_IGNORED));
+    }
+
+    @Test
+    public void vaultUrlEnvIsCheckedOnlyOnceWhileTheConfigIsSet() throws Exception {
+        assertEquals(CLUSTER_URL, Utils.resolveVaultUrl(null, "cluster1", Env.DEV));
+        writeEnvVaultUrl("https://env.example.com");
+        assertEquals(CLUSTER_URL, Utils.resolveVaultUrl(null, "cluster1", Env.DEV));
+        assertEquals(0, count(WarningLogs.VAULT_URL_ENV_IGNORED));
     }
 
     @Test
     public void nothingIsLoggedWithoutVaultUrlEnv() throws Exception {
         assertEquals(CLUSTER_URL, Utils.resolveVaultUrl(null, "cluster1", Env.DEV));
-        assertEquals(0, count(ErrorLogs.VAULT_URL_ENV_IGNORED));
-        assertEquals(0, count(ErrorLogs.VAULT_URL_ENV_DEPRECATED));
+        assertEquals(0, count(WarningLogs.VAULT_URL_ENV_IGNORED));
+        assertEquals(0, count(WarningLogs.VAULT_URL_ENV_DEPRECATED));
     }
 
     @Test
@@ -172,5 +182,13 @@ public class VaultUrlEnvTests {
         } catch (SkyflowException e) {
             assertEquals(com.skyflow.errors.BaseErrorMessage.EmptyClusterId.getMessage(), e.getMessage());
         }
+    }
+
+    @Test
+    public void validationIgnoresVaultUrlEnvWhenClusterIdIsSet() throws Exception {
+        writeEnvVaultUrl("http://not-https.example.com");
+        Validations.validateVaultConfiguration(configWith("cluster1"));
+        writeEnvVaultUrl("");
+        Validations.validateVaultConfiguration(configWith("cluster1"));
     }
 }

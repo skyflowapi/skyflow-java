@@ -73,12 +73,15 @@ public final class FileOutputWriter {
             throw writeFailure(ErrorLogs.OUTPUT_DIRECTORY_NOT_CREATED, BaseErrorMessage.FailedToWriteOutputFile,
                     directory.getPath(), null);
         }
+        if (!hasContent(outputs)) {
+            return written;
+        }
         File rootFile = directory == null ? new File(".") : directory;
         String base = stripExtension(inputFileName);
         Set<String> used = new HashSet<>();
         try {
             Path root = rootFile.getAbsoluteFile().toPath().toRealPath();
-            try (DirectoryStream<Path> stream = Files.newDirectoryStream(root)) {
+            try (DirectoryStream<Path> stream = openDirectory(root)) {
                 for (FileOutput output : outputs) {
                     if (output == null || output.getProcessedFile() == null) {
                         continue;
@@ -144,6 +147,24 @@ public final class FileOutputWriter {
         return SAFE_TYPE.matcher(type).matches() ? type : "";
     }
 
+    private static boolean hasContent(List<FileOutput> outputs) {
+        for (FileOutput output : outputs) {
+            if (output != null && output.getProcessedFile() != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @return the open directory, or null when it can be written but not listed */
+    static DirectoryStream<Path> openDirectory(Path root) {
+        try {
+            return Files.newDirectoryStream(root);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
     /** Writes {@code bytes} to {@code name} in {@code root} without following symbolic links. */
     static void writeFile(DirectoryStream<Path> directory, Path root, String name, byte[] bytes)
             throws IOException {
@@ -162,7 +183,13 @@ public final class FileOutputWriter {
     }
 
     static boolean isSingleComponent(String name) {
-        return name != null && !name.isEmpty() && name.indexOf('/') < 0 && name.indexOf('\\') < 0
+        return isSingleComponent(name, File.separatorChar);
+    }
+
+    /** A backslash separates paths only on Windows; elsewhere it is an ordinary file name character. */
+    static boolean isSingleComponent(String name, char separator) {
+        return name != null && !name.isEmpty() && name.indexOf('/') < 0
+                && (separator != '\\' || name.indexOf('\\') < 0)
                 && name.indexOf('\0') < 0 && !".".equals(name) && !"..".equals(name);
     }
 

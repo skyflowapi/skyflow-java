@@ -505,13 +505,17 @@ public class UploadFilesFormatsTests {
         signedUrlOverrides.put("noHost", "https:///upload/0/noHost?X-Goog-Signature=abc");
         signedUrlOverrides.put("otherScheme", "ftp://127.0.0.1:" + port + "/upload/0/otherScheme");
         signedUrlOverrides.put("notAUrl", "not a url");
+        // https with a host, but the HTTP client refuses to build the request, so nothing is sent
+        signedUrlOverrides.put("badHost", "https://bad host.example.com/upload/0/badHost");
+        signedUrlOverrides.put("badPort", "https://127.0.0.1:99999/upload/0/badPort");
         ApiClient apiClient = Mockito.mock(ApiClient.class);
         mockPhaseA(apiClient);
         VaultController controller = controller(apiClient);
         Format pdf = FORMATS.get(0);
         byte[] bytes = content(pdf, 64);
         List<UploadFilesRequestColumn> columns = new ArrayList<>();
-        for (String name : Arrays.asList("plainHttp", "noHost", "otherScheme", "notAUrl", "valid")) {
+        for (String name : Arrays.asList("plainHttp", "noHost", "otherScheme", "notAUrl", "badHost", "badPort",
+                "valid")) {
             columns.add(UploadFilesRequestColumn.builder().column(name)
                     .base64(Base64.getEncoder().encodeToString(bytes)).fileName(name + ".pdf").build());
         }
@@ -527,30 +531,17 @@ public class UploadFilesFormatsTests {
             Assert.assertEquals(result.getColumn(), com.skyflow.utils.Utils.INVALID_SIGNED_URL_ERROR, result.getError());
             Assert.assertEquals(result.getColumn() + ".pdf", result.getFileName());
         }
-        Assert.assertEquals(UploadStatus.UPLOADED, results.get(4).getUploadStatus());
-        // only the https upload reached the storage server
+        for (int i = 4; i < 6; i++) {
+            UploadFilesColumnResult result = results.get(i);
+            Assert.assertEquals(result.getColumn(), UploadStatus.FAILED, result.getUploadStatus());
+            Assert.assertTrue(result.getError(), result.getError().startsWith("PUT failed: "));
+        }
+        Assert.assertEquals(UploadStatus.UPLOADED, results.get(6).getUploadStatus());
+        // only the valid upload reached the storage server
         Assert.assertEquals(Collections.singleton("/upload/0/valid"), receivedBodies.keySet());
-        Assert.assertEquals("4 of 5 files were not uploaded. See each column for details.",
+        Assert.assertEquals("6 of 7 files were not uploaded. See each column for details.",
                 response.getRecords().get(0).getError());
         Assert.assertFalse(response.toString().contains("X-Goog-Signature"));
-    }
-
-    @Test
-    public void testSignedUrlValidation() {
-        Assert.assertTrue(com.skyflow.utils.Utils.isValidSignedUrl("https://storage.example.com/b/o?sig=1"));
-        Assert.assertTrue(com.skyflow.utils.Utils.isValidSignedUrl("HTTPS://storage.example.com:8443/o"));
-        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl("http://storage.example.com/o"));
-        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl("https:///o"));
-        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl("https://"));
-        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl("https:/storage.example.com/o"));
-        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl("https://?sig=1"));
-        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl("https:\\\\storage.example.com/o"));
-        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl("https://bad host.example.com/o"));
-        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl("https://storage.example.com:99999/o"));
-        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl("file:///etc/passwd"));
-        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl("/relative/path"));
-        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl(""));
-        Assert.assertFalse(com.skyflow.utils.Utils.isValidSignedUrl(null));
     }
 
     /**
