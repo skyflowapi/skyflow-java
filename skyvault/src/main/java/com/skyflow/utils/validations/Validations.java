@@ -92,7 +92,6 @@ public class Validations extends BaseValidations {
         validateConnectionTimeout("readTimeout", connectionConfig.getReadTimeout());
     }
 
-    /** A connection timeout may be unset (null), else 1 second up to the largest value that fits in milliseconds. */
     private static void validateConnectionTimeout(String name, Integer seconds) throws SkyflowException {
         if (seconds == null) {
             return;

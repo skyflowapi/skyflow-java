@@ -33,10 +33,7 @@ public final class DetectController extends BaseDetectController<VaultConfig> {
         super(vaultConfig, credentials);
     }
 
-    /**
-     * Same precedence as the vault controller: explicit vaultUrl, then cluster id and env, and the
-     * deprecated VAULT_URL only when the config sets neither.
-     */
+    /** Same precedence as the vault controller. */
     @Override
     protected String resolveVaultUrl() throws SkyflowException {
         VaultConfig config = getVaultConfig();

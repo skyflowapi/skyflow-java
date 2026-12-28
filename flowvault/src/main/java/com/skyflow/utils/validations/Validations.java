@@ -148,7 +148,6 @@ public class Validations extends BaseValidations {
                 throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.InvalidVaultUrlFormat.getMessage());
             }
         } else if ((clusterId == null || clusterId.trim().isEmpty()) && !hasEnvVaultUrl()) {
-            // The deprecated VAULT_URL can stand in for a missing vaultUrl and clusterId.
             if (clusterId == null) {
                 LogUtil.printErrorLog(ErrorLogs.EITHER_VAULT_URL_OR_CLUSTER_ID_REQUIRED.getLog());
                 throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.EitherVaultUrlOrClusterIdRequired.getMessage());

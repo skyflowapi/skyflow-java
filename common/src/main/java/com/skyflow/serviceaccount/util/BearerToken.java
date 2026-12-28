@@ -146,7 +146,7 @@ public class BearerToken {
             );
 
             String basePath = BaseUtils.getBaseURL(tokenUri.getAsString());
-            // A builder per request: a shared one lets concurrent requests overwrite each other's token host.
+            // New builder per request: a shared one is not safe across threads.
             ApiClient apiClient = new ApiClientBuilder().url(basePath).token("token").build();
             AuthenticationClient authenticationApi = apiClient.authentication();
 

@@ -140,21 +140,14 @@ public final class Utils extends BaseUtils {
         return details;
     }
 
-    /** Name of the deprecated environment variable (or .env key) that can supply the vault URL. */
     public static final String VAULT_URL_ENV_NAME = "VAULT_URL";
 
     private static final AtomicBoolean VAULT_URL_DEPRECATION_LOGGED = new AtomicBoolean();
     private static final AtomicBoolean VAULT_URL_IGNORED_LOGGED = new AtomicBoolean();
 
     /**
-     * Reads the vault URL from the {@code VAULT_URL} environment variable, or from a {@code .env}
-     * file when the variable is not set.
-     *
-     * @return the URL, or null when neither sets it
-     * @throws SkyflowException if the value is empty or not a valid https URL
      * @deprecated {@code VAULT_URL} is used only when VaultConfig sets neither vaultUrl nor
-     *             clusterId, and support for it will be removed. Set vaultUrl or clusterId in
-     *             VaultConfig instead.
+     *             clusterId, and will be removed. Set vaultUrl or clusterId instead.
      */
     @Deprecated
     public static String getEnvVaultUrl() throws SkyflowException {
@@ -169,7 +162,6 @@ public final class Utils extends BaseUtils {
         return vaultUrl;
     }
 
-    /** @return the raw {@code VAULT_URL} value from the environment or {@code .env}, unvalidated */
     static String readEnvVaultUrl() {
         String vaultUrl = System.getenv(VAULT_URL_ENV_NAME);
         if (vaultUrl != null) {
@@ -182,15 +174,7 @@ public final class Utils extends BaseUtils {
         }
     }
 
-    /**
-     * Resolves the URL a vault client calls. VaultConfig always wins: its vaultUrl, else a URL
-     * built from its clusterId and env. The deprecated {@code VAULT_URL} environment variable is
-     * used only when VaultConfig sets neither, so it can never redirect a configured client. Using
-     * it, or ignoring it because VaultConfig is set, is logged once per process at ERROR level
-     * (the default level) so the change is not silent.
-     *
-     * @throws SkyflowException if {@code VAULT_URL} is needed but empty or not a valid https URL
-     */
+    /** VaultConfig's vaultUrl, else clusterId and env; {@code VAULT_URL} only as a fallback. */
     @SuppressWarnings("deprecation")
     public static String resolveVaultUrl(String vaultUrl, String clusterId, Env env) throws SkyflowException {
         boolean hasVaultUrl = vaultUrl != null && !vaultUrl.isEmpty();
@@ -206,7 +190,6 @@ public final class Utils extends BaseUtils {
             logOnce(VAULT_URL_DEPRECATION_LOGGED, ErrorLogs.VAULT_URL_ENV_DEPRECATED);
             return envVaultUrl;
         }
-        // Validation rejects a config with no vault URL source before a client is built.
         return getVaultUrl(clusterId, env);
     }
 
@@ -216,7 +199,6 @@ public final class Utils extends BaseUtils {
         }
     }
 
-    /** Lets tests see the one-time VAULT_URL notices again. */
     static void resetVaultUrlNotices() {
         VAULT_URL_DEPRECATION_LOGGED.set(false);
         VAULT_URL_IGNORED_LOGGED.set(false);
@@ -1840,27 +1822,21 @@ public final class Utils extends BaseUtils {
     public static final String NO_SIGNED_URL_ERROR =
             "No signed URL was returned for this column; file was not uploaded.";
 
-    /** Column error when the vault returned a signed URL that is not an https URL with a host. */
     public static final String INVALID_SIGNED_URL_ERROR =
             "The signed URL returned for this column is not a valid https URL; file was not uploaded.";
 
-    /**
-     * True when a signed upload URL can be used: it parses, uses https and names a host. Anything
-     * else could send file contents in clear text or to an unintended destination.
-     */
+    /** True when the signed upload URL is https and names a host. */
     public static boolean isValidSignedUrl(String signedUrl) {
         if (signedUrl == null) {
             return false;
         }
         String trimmed = signedUrl.trim();
-        // Checked on the raw text because the URL parser is lenient: it would read "https:///o"
-        // or "https:/o" as host "o".
+        // Checked on the raw text: the URL parser would read "https:///o" as host "o".
         if (!trimmed.regionMatches(true, 0, HTTPS_URL_PREFIX, 0, HTTPS_URL_PREFIX.length())
                 || trimmed.length() == HTTPS_URL_PREFIX.length()
                 || "/\\?#".indexOf(trimmed.charAt(HTTPS_URL_PREFIX.length())) >= 0) {
             return false;
         }
-        // Past the checks above the scheme is https and a host follows; it must also parse.
         return HttpUrl.parse(trimmed) != null;
     }
 

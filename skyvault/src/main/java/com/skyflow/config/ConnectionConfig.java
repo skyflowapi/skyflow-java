@@ -43,10 +43,7 @@ public class ConnectionConfig {
         return connectTimeout;
     }
 
-    /**
-     * Time in seconds to wait for a connection call to connect. Leave unset (null) for the
-     * default of 60 seconds.
-     */
+    /** Connect timeout in seconds; 60 when unset. */
     public void setConnectTimeout(Integer connectTimeout) {
         this.connectTimeout = connectTimeout;
     }
@@ -55,11 +52,7 @@ public class ConnectionConfig {
         return readTimeout;
     }
 
-    /**
-     * Time in seconds to wait for each read of a connection call's response. It bounds the gap
-     * between reads, not the whole call, so a response that keeps arriving can take longer. Leave
-     * unset (null) for the default of 60 seconds.
-     */
+    /** Timeout in seconds for each read of the response; 60 when unset. */
     public void setReadTimeout(Integer readTimeout) {
         this.readTimeout = readTimeout;
     }

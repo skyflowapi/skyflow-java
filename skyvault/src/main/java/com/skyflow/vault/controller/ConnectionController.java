@@ -31,7 +31,6 @@ public final class ConnectionController extends ConnectionClient {
         super(connectionConfig, credentials);
     }
 
-    /** @return the timeout in milliseconds, or the 60 second default when it is unset */
     static int timeoutMillis(Integer seconds) {
         return seconds == null ? Constants.HttpUtilityExtra.CONNECTION_TIMEOUT_MILLIS : seconds * 1000;
     }

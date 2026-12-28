@@ -39,21 +39,12 @@ import java.util.regex.Pattern;
  * type in the name so they never collide with a processed file of the same extension: ENTITIES
  * becomes {@code processed-entities-<input name>.json} and OBJECT_ENTITIES becomes
  * {@code processed-object-entities-<input name>.json}. If two outputs would still share a name
- * the file type is added before the extension. A file type is used in a name only when it is made
- * of letters, digits, {@code _} and {@code -}; any other type is ignored for naming, so a type can
- * never add a path separator or {@code ..} to a name.
- *
- * <p>Every output name must be a single path component: a name that holds a path separator, or
- * that would resolve outside the output directory, is never written. The output directory is
- * resolved to its real path once, and every file is created relative to that directory (through a
- * {@link SecureDirectoryStream} where the platform offers one), so a symbolic link placed inside
- * the directory, or a directory swapped after the check, cannot redirect a write. A symbolic link
- * at an output name is never followed. Presigned-URL outputs are not fetched and nothing is
+ * the file type is added before the extension. Files are written only inside the output directory
+ * and symbolic links are never followed. Presigned-URL outputs are not fetched and nothing is
  * written for them.
  */
 public final class FileOutputWriter {
     private static final String ENTITIES_TYPE = "ENTITIES";
-    /** Characters a processed file type may hold to be used in an output file name. */
     private static final Pattern SAFE_TYPE = Pattern.compile("[A-Za-z0-9_-]+");
     private static final Set<OpenOption> WRITE_OPTIONS = Collections.unmodifiableSet(new HashSet<OpenOption>(
             Arrays.asList(LinkOption.NOFOLLOW_LINKS, StandardOpenOption.CREATE,
@@ -86,7 +77,6 @@ public final class FileOutputWriter {
         String base = stripExtension(inputFileName);
         Set<String> used = new HashSet<>();
         try {
-            // Resolve the chosen directory once; every write below is made relative to this real path.
             Path root = rootFile.getAbsoluteFile().toPath().toRealPath();
             try (DirectoryStream<Path> stream = Files.newDirectoryStream(root)) {
                 for (FileOutput output : outputs) {
@@ -95,7 +85,6 @@ public final class FileOutputWriter {
                     }
                     String name = fileName(base, output, used);
                     File target = directory == null ? new File(name) : new File(directory, name);
-                    // A single path segment always resolves directly inside root.
                     if (!isSingleComponent(name)) {
                         throw writeFailure(ErrorLogs.OUTPUT_PATH_OUTSIDE_DIRECTORY,
                                 BaseErrorMessage.OutputPathOutsideDirectory, target.getPath(), null);
@@ -146,10 +135,7 @@ public final class FileOutputWriter {
         return name;
     }
 
-    /**
-     * @return the type, trimmed, if it holds only letters, digits, {@code _} and {@code -};
-     *         otherwise an empty string, so the type is left out of the name
-     */
+    /** @return the trimmed type if it is safe to use in a file name, otherwise an empty string */
     static String safeType(String processedFileType) {
         if (processedFileType == null) {
             return "";
@@ -158,12 +144,7 @@ public final class FileOutputWriter {
         return SAFE_TYPE.matcher(type).matches() ? type : "";
     }
 
-    /**
-     * Creates or truncates {@code name} in {@code root} and writes {@code bytes} to it, never
-     * following a symbolic link at {@code name}. When {@code directory} is a
-     * {@link SecureDirectoryStream} the file is opened relative to that already-open directory, so
-     * the directory cannot be swapped underneath; otherwise it falls back to {@code root/name}.
-     */
+    /** Writes {@code bytes} to {@code name} in {@code root} without following symbolic links. */
     static void writeFile(DirectoryStream<Path> directory, Path root, String name, byte[] bytes)
             throws IOException {
         if (!(directory instanceof SecureDirectoryStream)) {
@@ -180,10 +161,6 @@ public final class FileOutputWriter {
         }
     }
 
-    /**
-     * @return true if {@code name} is one path component: no separator of any platform, not empty,
-     *         and not {@code .} or {@code ..}
-     */
     static boolean isSingleComponent(String name) {
         return name != null && !name.isEmpty() && name.indexOf('/') < 0 && name.indexOf('\\') < 0
                 && name.indexOf('\0') < 0 && !".".equals(name) && !"..".equals(name);

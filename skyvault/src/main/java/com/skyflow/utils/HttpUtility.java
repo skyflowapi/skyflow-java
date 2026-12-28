@@ -24,19 +24,12 @@ public final class HttpUtility {
         return requestID;
     }
 
-    /**
-     * Sends the request with {@link Constants.HttpUtilityExtra#CONNECTION_TIMEOUT_MILLIS} as both the
-     * connect timeout and the timeout for each read.
-     */
     public static String sendRequest(String method, URL url, JsonObject params, Map<String, String> headers) throws IOException, SkyflowException {
         return sendRequest(method, url, params, headers, Constants.HttpUtilityExtra.CONNECTION_TIMEOUT_MILLIS,
                 Constants.HttpUtilityExtra.CONNECTION_TIMEOUT_MILLIS);
     }
 
-    /**
-     * Sends the request with the given connect timeout and timeout for each read, in milliseconds.
-     * Both must be positive: zero would mean wait forever.
-     */
+    /** Timeouts are in milliseconds and must be positive (zero waits forever). */
     public static String sendRequest(String method, URL url, JsonObject params, Map<String, String> headers,
                                      int connectTimeoutMillis, int readTimeoutMillis)
             throws IOException, SkyflowException {
