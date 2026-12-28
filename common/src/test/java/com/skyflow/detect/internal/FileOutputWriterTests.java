@@ -352,7 +352,7 @@ public class FileOutputWriterTests {
     }
 
     @Test
-    public void collidingUnknownTypeIsNotUsedInTheName() throws Exception {
+    public void collidingTypeWithPathSegmentsIsNotUsedInTheName() throws Exception {
         File out = folder.newFolder("out");
         List<File> written = FileOutputWriter.write(Arrays.asList(
                 new FileOutput(b64("a"), "REDACTED_FILE", DeidentifyFileDataFormat.TXT),
@@ -365,21 +365,35 @@ public class FileOutputWriterTests {
     }
 
     @Test
-    public void typesThatOnlyContainEntitiesAreNotTreatedAsEntityOutputs() throws Exception {
+    public void entityTypesTheSdkDoesNotKnowAreNamedAsBefore() throws Exception {
         List<File> written = FileOutputWriter.write(
                 Collections.singletonList(new FileOutput(b64("x"), "MY_ENTITIES", null)),
                 TestDeidentifySource.BASE64, "notes.txt", folder.getRoot().getPath());
-        Assert.assertEquals("processed-notes.bin", written.get(0).getName());
+        Assert.assertEquals("processed-my-entities-notes.json", written.get(0).getName());
     }
 
     @Test
-    public void knownTypeAcceptsOnlyApiDefinedTypes() {
-        Assert.assertEquals("ENTITIES", FileOutputWriter.knownType("entities"));
-        Assert.assertEquals("OBJECT_ENTITIES", FileOutputWriter.knownType(" OBJECT_ENTITIES "));
-        Assert.assertEquals("REDACTED_TEXT", FileOutputWriter.knownType("REDACTED_TEXT"));
-        Assert.assertEquals("", FileOutputWriter.knownType(null));
-        Assert.assertEquals("", FileOutputWriter.knownType("ENTITIES/../x"));
-        Assert.assertEquals("", FileOutputWriter.knownType(".."));
+    public void collidingTypeTheSdkDoesNotKnowIsUsedInTheNameAsBefore() throws Exception {
+        List<File> written = FileOutputWriter.write(Arrays.asList(
+                new FileOutput(b64("a"), "REDACTED_FILE", DeidentifyFileDataFormat.TXT),
+                new FileOutput(b64("b"), "FUTURE_TYPE", DeidentifyFileDataFormat.TXT)),
+                TestDeidentifySource.BASE64, "notes.txt", folder.getRoot().getPath());
+        Assert.assertEquals("processed-notes.txt", written.get(0).getName());
+        Assert.assertEquals("processed-notes.future_type.txt", written.get(1).getName());
+    }
+
+    @Test
+    public void safeTypeKeepsOnlyFileNameSafeTypes() {
+        Assert.assertEquals("entities", FileOutputWriter.safeType("entities"));
+        Assert.assertEquals("OBJECT_ENTITIES", FileOutputWriter.safeType(" OBJECT_ENTITIES "));
+        Assert.assertEquals("FUTURE-TYPE_2", FileOutputWriter.safeType("FUTURE-TYPE_2"));
+        Assert.assertEquals("", FileOutputWriter.safeType(null));
+        Assert.assertEquals("", FileOutputWriter.safeType(""));
+        Assert.assertEquals("", FileOutputWriter.safeType("ENTITIES/../x"));
+        Assert.assertEquals("", FileOutputWriter.safeType("ENTITIES\\x"));
+        Assert.assertEquals("", FileOutputWriter.safeType(".."));
+        Assert.assertEquals("", FileOutputWriter.safeType("a.b"));
+        Assert.assertEquals("", FileOutputWriter.safeType("a\0b"));
     }
 
     @Test

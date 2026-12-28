@@ -29,6 +29,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Writes the base64 outputs of a successful file run next to, or into a chosen directory for, the
@@ -38,8 +39,9 @@ import java.util.Set;
  * type in the name so they never collide with a processed file of the same extension: ENTITIES
  * becomes {@code processed-entities-<input name>.json} and OBJECT_ENTITIES becomes
  * {@code processed-object-entities-<input name>.json}. If two outputs would still share a name
- * the file type is added before the extension. Only file types the Detect API defines are used in
- * a name; any other type is ignored for naming.
+ * the file type is added before the extension. A file type is used in a name only when it is made
+ * of letters, digits, {@code _} and {@code -}; any other type is ignored for naming, so a type can
+ * never add a path separator or {@code ..} to a name.
  *
  * <p>Every output name must be a single path component: a name that holds a path separator, or
  * that would resolve outside the output directory, is never written. The output directory is
@@ -50,15 +52,12 @@ import java.util.Set;
  * written for them.
  */
 public final class FileOutputWriter {
-    private static final Set<String> ENTITY_TYPES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            "ENTITIES", "OBJECT_ENTITIES")));
-    /** Processed file types the Detect API defines. Only these may appear in an output file name. */
+    private static final String ENTITIES_TYPE = "ENTITIES";
+    /** Characters a processed file type may hold to be used in an output file name. */
+    private static final Pattern SAFE_TYPE = Pattern.compile("[A-Za-z0-9_-]+");
     private static final Set<OpenOption> WRITE_OPTIONS = Collections.unmodifiableSet(new HashSet<OpenOption>(
             Arrays.asList(LinkOption.NOFOLLOW_LINKS, StandardOpenOption.CREATE,
                     StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)));
-    private static final Set<String> KNOWN_TYPES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            "ENTITIES", "OBJECT_ENTITIES", "REDACTED_FILE", "REIDENTIFIED_FILE", "REDACTED_TEXT",
-            "REDACTED_TRANSCRIPTION", "REDACTED_DEEPGRAM_TRANSCRIPTION_DIARIZE_JSON", "NONE")));
 
     private FileOutputWriter() {
     }
@@ -125,8 +124,8 @@ public final class FileOutputWriter {
      * @return {@code processed-<base>.<ext>}, or {@code processed-<type>-<base>.json} for entity outputs
      */
     static String fileName(String base, FileOutput output, Set<String> used) {
-        String type = knownType(output.getProcessedFileType());
-        boolean entities = ENTITY_TYPES.contains(type);
+        String type = safeType(output.getProcessedFileType());
+        boolean entities = type.toUpperCase(Locale.ROOT).contains(ENTITIES_TYPE);
         String extension;
         if (output.getProcessedFileExtension() != null) {
             extension = output.getProcessedFileExtension().name().toLowerCase();
@@ -148,14 +147,15 @@ public final class FileOutputWriter {
     }
 
     /**
-     * @return the type in upper case if the Detect API defines it, otherwise an empty string
+     * @return the type, trimmed, if it holds only letters, digits, {@code _} and {@code -};
+     *         otherwise an empty string, so the type is left out of the name
      */
-    static String knownType(String processedFileType) {
+    static String safeType(String processedFileType) {
         if (processedFileType == null) {
             return "";
         }
-        String type = processedFileType.trim().toUpperCase(Locale.ROOT);
-        return KNOWN_TYPES.contains(type) ? type : "";
+        String type = processedFileType.trim();
+        return SAFE_TYPE.matcher(type).matches() ? type : "";
     }
 
     /**

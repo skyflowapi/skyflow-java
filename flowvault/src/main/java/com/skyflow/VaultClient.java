@@ -110,9 +110,10 @@ public class VaultClient extends BaseVaultClient<VaultConfig> {
      * HTTP client for uploading straight to a signed URL. It shares the vault client's connection
      * pool and connect/read/write timeouts but none of its interceptors, so no Authorization header
      * is sent. The overall call timeout is lifted: it bounds a whole vault call, and a large file
-     * can take longer than that to transfer while still making steady progress. Redirects are not
-     * followed: a 307 or 308 would re-send the file to whatever location the response names,
-     * including a plain http one, so a redirect is reported as a failed upload instead.
+     * can take longer than that to transfer while still making steady progress. A redirect to
+     * another https URL is followed as before, but one that changes the scheme is not: a 307 or 308
+     * to a plain http location would re-send the file in clear text, so it is reported as a failed
+     * upload instead.
      */
     protected synchronized OkHttpClient getSignedUrlHttpClient() {
         // Built once per vault client and rebuilt only when the vault client itself is, so every
@@ -124,7 +125,7 @@ public class VaultClient extends BaseVaultClient<VaultConfig> {
             builder.interceptors().clear();
             builder.networkInterceptors().clear();
             signedUrlHttpClient = builder.callTimeout(0, TimeUnit.SECONDS)
-                    .followRedirects(false)
+                    .followRedirects(true)
                     .followSslRedirects(false)
                     .build();
             signedUrlHttpClientBase = sharedHttpClient;
@@ -175,12 +176,9 @@ public class VaultClient extends BaseVaultClient<VaultConfig> {
     }
 
     private void updateVaultUrl() throws SkyflowException {
-        // The vault URL comes only from the vault config: an explicit vaultUrl, else one built
-        // from clusterId and env.
-        String vaultUrl = this.vaultConfig.getVaultUrl();
-        if (vaultUrl == null || vaultUrl.isEmpty()) {
-            vaultUrl = Utils.getVaultUrl(this.vaultConfig.getClusterId(), this.vaultConfig.getEnv());
-        }
+        // VaultConfig's vaultUrl, else clusterId and env; the deprecated VAULT_URL only as a fallback.
+        String vaultUrl = Utils.resolveVaultUrl(this.vaultConfig.getVaultUrl(), this.vaultConfig.getClusterId(),
+                this.vaultConfig.getEnv());
         this.apiClientBuilder.url(vaultUrl);
         if (!vaultUrl.equals(this.currentVaultURL)) {
             this.currentVaultURL = vaultUrl;

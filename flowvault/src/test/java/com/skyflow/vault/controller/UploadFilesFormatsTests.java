@@ -554,7 +554,39 @@ public class UploadFilesFormatsTests {
     }
 
     @Test
-    public void testRedirectFromStorageIsNotFollowed() throws Exception {
+    public void testRedirectToAnotherHttpsUrlIsFollowed() throws Exception {
+        server.removeContext("/");
+        server.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            if (path.startsWith("/moved/")) {
+                receivedBodies.put(path, readAll(exchange.getRequestBody()));
+                exchange.sendResponseHeaders(200, -1);
+            } else {
+                readAll(exchange.getRequestBody());
+                exchange.getResponseHeaders().add("Location", "https://127.0.0.1:"
+                        + server.getAddress().getPort() + "/moved" + path);
+                exchange.sendResponseHeaders(307, -1);
+            }
+            exchange.close();
+        });
+        ApiClient apiClient = Mockito.mock(ApiClient.class);
+        mockPhaseA(apiClient);
+        VaultController controller = controller(apiClient);
+        byte[] pdf = content(FORMATS.get(0), 64);
+
+        UploadFilesResponse response = controller.uploadFiles(UploadFilesRequest.builder().records(
+                Collections.singletonList(UploadFilesRequestRecord.builder().tableName("documents").columns(
+                        Collections.singletonList(UploadFilesRequestColumn.builder().column("doc")
+                                .base64(Base64.getEncoder().encodeToString(pdf)).fileName("a.pdf").build()))
+                        .build())).build());
+
+        Assert.assertEquals(UploadStatus.UPLOADED,
+                columnsOf(response.getRecords().get(0)).get(0).getUploadStatus());
+        Assert.assertArrayEquals(pdf, receivedBodies.get("/moved/upload/0/doc"));
+    }
+
+    @Test
+    public void testRedirectFromStorageToHttpIsNotFollowed() throws Exception {
         // a plain http server the storage server tries to send the file to
         Map<String, byte[]> receivedOverHttp = new ConcurrentHashMap<>();
         HttpServer plain = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);

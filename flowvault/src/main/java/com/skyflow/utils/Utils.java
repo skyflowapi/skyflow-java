@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.google.gson.JsonObject;
 import com.skyflow.config.VaultConfig;
@@ -115,6 +116,8 @@ import com.skyflow.vault.data.UploadFilesColumnResult;
 import com.skyflow.vault.data.UploadFilesResponse;
 import com.skyflow.vault.data.UpsertOptions;
 
+import io.github.cdimascio.dotenv.Dotenv;
+import io.github.cdimascio.dotenv.DotenvException;
 import okhttp3.HttpUrl;
 import okhttp3.MediaType;
 import okhttp3.RequestBody;
@@ -135,6 +138,88 @@ public final class Utils extends BaseUtils {
         String sdkVersion = Constants.SDK_VERSION;
         details.addProperty(Constants.SDK_METRIC_NAME_VERSION, Constants.SDK_METRIC_NAME_VERSION_PREFIX + sdkVersion);
         return details;
+    }
+
+    /** Name of the deprecated environment variable (or .env key) that can supply the vault URL. */
+    public static final String VAULT_URL_ENV_NAME = "VAULT_URL";
+
+    private static final AtomicBoolean VAULT_URL_DEPRECATION_LOGGED = new AtomicBoolean();
+    private static final AtomicBoolean VAULT_URL_IGNORED_LOGGED = new AtomicBoolean();
+
+    /**
+     * Reads the vault URL from the {@code VAULT_URL} environment variable, or from a {@code .env}
+     * file when the variable is not set.
+     *
+     * @return the URL, or null when neither sets it
+     * @throws SkyflowException if the value is empty or not a valid https URL
+     * @deprecated {@code VAULT_URL} is used only when VaultConfig sets neither vaultUrl nor
+     *             clusterId, and support for it will be removed. Set vaultUrl or clusterId in
+     *             VaultConfig instead.
+     */
+    @Deprecated
+    public static String getEnvVaultUrl() throws SkyflowException {
+        String vaultUrl = readEnvVaultUrl();
+        if (vaultUrl != null && vaultUrl.trim().isEmpty()) {
+            LogUtil.printErrorLog(ErrorLogs.EMPTY_VAULT_URL.getLog());
+            throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.EmptyVaultUrl.getMessage());
+        } else if (vaultUrl != null && !isValidUrl(vaultUrl)) {
+            LogUtil.printErrorLog(ErrorLogs.INVALID_VAULT_URL_FORMAT.getLog());
+            throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.InvalidVaultUrlFormat.getMessage());
+        }
+        return vaultUrl;
+    }
+
+    /** @return the raw {@code VAULT_URL} value from the environment or {@code .env}, unvalidated */
+    static String readEnvVaultUrl() {
+        String vaultUrl = System.getenv(VAULT_URL_ENV_NAME);
+        if (vaultUrl != null) {
+            return vaultUrl;
+        }
+        try {
+            return Dotenv.load().get(VAULT_URL_ENV_NAME);
+        } catch (DotenvException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Resolves the URL a vault client calls. VaultConfig always wins: its vaultUrl, else a URL
+     * built from its clusterId and env. The deprecated {@code VAULT_URL} environment variable is
+     * used only when VaultConfig sets neither, so it can never redirect a configured client. Using
+     * it, or ignoring it because VaultConfig is set, is logged once per process at ERROR level
+     * (the default level) so the change is not silent.
+     *
+     * @throws SkyflowException if {@code VAULT_URL} is needed but empty or not a valid https URL
+     */
+    @SuppressWarnings("deprecation")
+    public static String resolveVaultUrl(String vaultUrl, String clusterId, Env env) throws SkyflowException {
+        boolean hasVaultUrl = vaultUrl != null && !vaultUrl.isEmpty();
+        boolean hasClusterId = clusterId != null && !clusterId.trim().isEmpty();
+        if (hasVaultUrl || hasClusterId) {
+            if (readEnvVaultUrl() != null) {
+                logOnce(VAULT_URL_IGNORED_LOGGED, ErrorLogs.VAULT_URL_ENV_IGNORED);
+            }
+            return hasVaultUrl ? vaultUrl : getVaultUrl(clusterId, env);
+        }
+        String envVaultUrl = getEnvVaultUrl();
+        if (envVaultUrl != null) {
+            logOnce(VAULT_URL_DEPRECATION_LOGGED, ErrorLogs.VAULT_URL_ENV_DEPRECATED);
+            return envVaultUrl;
+        }
+        // Validation rejects a config with no vault URL source before a client is built.
+        return getVaultUrl(clusterId, env);
+    }
+
+    private static void logOnce(AtomicBoolean logged, ErrorLogs log) {
+        if (logged.compareAndSet(false, true)) {
+            LogUtil.printErrorLog(log.getLog());
+        }
+    }
+
+    /** Lets tests see the one-time VAULT_URL notices again. */
+    static void resetVaultUrlNotices() {
+        VAULT_URL_DEPRECATION_LOGGED.set(false);
+        VAULT_URL_IGNORED_LOGGED.set(false);
     }
 
     public static boolean isValidUrl(String url) {

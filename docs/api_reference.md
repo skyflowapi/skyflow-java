@@ -111,6 +111,8 @@ LogLevel currentLevel = skyflowClient.getLogLevel();
 | `setConnectionId(String)` | `getConnectionId()` | `String` | _(required)_ Connection ID. |
 | `setConnectionUrl(String)` | `getConnectionUrl()` | `String` | _(required)_ Connection URL. |
 | `setCredentials(Credentials)` | `getCredentials()` | `Credentials` | Connection-specific credentials. Overrides client-level credentials for this connection. |
+| `setConnectTimeout(Integer)` | `getConnectTimeout()` | `Integer` | Seconds to wait for a connection call to connect. Defaults to 60. |
+| `setReadTimeout(Integer)` | `getReadTimeout()` | `Integer` | Seconds to wait for each read of the response. It limits the gap between reads, not the whole call. Defaults to 60. |
 
 ### `Credentials`
 

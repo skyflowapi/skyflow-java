@@ -24,6 +24,10 @@ public final class Constants extends BaseConstants {
          * 60 second limit on the whole call, a response that keeps arriving can take longer.
          */
         public static final int CONNECTION_TIMEOUT_MILLIS = 60_000;
+        /** Default for ConnectionConfig's connectTimeout and readTimeout, in seconds. */
+        public static final int DEFAULT_CONNECTION_TIMEOUT_SECONDS = CONNECTION_TIMEOUT_MILLIS / 1000;
+        /** Largest connectTimeout or readTimeout, in seconds, that still fits in milliseconds. */
+        public static final int MAX_CONNECTION_TIMEOUT_SECONDS = Integer.MAX_VALUE / 1000;
         private HttpUtilityExtra() {}
     }
 

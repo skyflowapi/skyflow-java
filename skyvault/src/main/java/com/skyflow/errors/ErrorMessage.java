@@ -25,6 +25,7 @@ public enum ErrorMessage {
     InvalidConnectionUrl("%s0 Initialization failed. Invalid connection URL. Specify a valid connection URL."),
     EmptyConnectionUrl("%s0 Initialization failed. Invalid connection URL. Connection URL must not be empty."),
     InvalidConnectionUrlFormat("%s0 Initialization failed. Connection URL is not a valid URL. Specify a valid connection URL."),
+    InvalidConnectionTimeout("%s0 Initialization failed. Invalid %s1. Specify a positive number of seconds, at most %s2."),
 
     // Credentials
     MultipleTokenGenerationMeansPassed("%s0 Initialization failed. Invalid credentials. Specify only one from 'path', 'credentialsString', 'token' or 'apiKey'."),

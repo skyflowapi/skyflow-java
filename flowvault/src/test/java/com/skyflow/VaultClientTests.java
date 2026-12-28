@@ -8,6 +8,7 @@ import com.skyflow.errors.SkyflowException;
 import com.skyflow.utils.validations.Validations;
 import org.junit.After;
 import org.junit.Assert;
+import org.junit.Assume;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -74,7 +75,8 @@ public class VaultClientTests {
     }
 
     @Test
-    public void testUpdateVaultURL_ignoresVaultUrlInEnvFile() throws Exception {
+    public void testUpdateVaultURL_vaultConfigWinsOverVaultUrlInEnvFile() throws Exception {
+        Assume.assumeTrue("VAULT_URL is set in this environment", System.getenv("VAULT_URL") == null);
         writeEnvVaultUrl("https://env.example.com");
 
         VaultClient fromCluster = new VaultClient(buildConfig("vault1", "cluster1", null), null);
@@ -86,8 +88,20 @@ public class VaultClientTests {
     }
 
     @Test
-    public void testValidateVaultConfiguration_vaultUrlInEnvFileDoesNotReplaceConfig() throws Exception {
+    public void testUpdateVaultURL_vaultUrlInEnvFileIsTheFallback() throws Exception {
+        Assume.assumeTrue("VAULT_URL is set in this environment", System.getenv("VAULT_URL") == null);
         writeEnvVaultUrl("https://env.example.com");
+        VaultConfig config = new VaultConfig();
+        config.setVaultId("vault1");
+
+        Validations.validateVaultConfiguration(config);
+        Assert.assertEquals("https://env.example.com", new VaultClient(config, null).currentVaultURL);
+    }
+
+    @Test
+    public void testValidateVaultConfiguration_noVaultUrlSourceIsRejected() throws Exception {
+        Assume.assumeTrue("VAULT_URL is set in this environment", System.getenv("VAULT_URL") == null);
+        Files.deleteIfExists(ENV_FILE);
         VaultConfig config = new VaultConfig();
         config.setVaultId("vault1");
         try {

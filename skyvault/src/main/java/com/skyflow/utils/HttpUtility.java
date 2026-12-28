@@ -29,11 +29,17 @@ public final class HttpUtility {
      * connect timeout and the timeout for each read.
      */
     public static String sendRequest(String method, URL url, JsonObject params, Map<String, String> headers) throws IOException, SkyflowException {
-        return sendRequest(method, url, params, headers, Constants.HttpUtilityExtra.CONNECTION_TIMEOUT_MILLIS);
+        return sendRequest(method, url, params, headers, Constants.HttpUtilityExtra.CONNECTION_TIMEOUT_MILLIS,
+                Constants.HttpUtilityExtra.CONNECTION_TIMEOUT_MILLIS);
     }
 
-    static String sendRequest(String method, URL url, JsonObject params, Map<String, String> headers,
-                              int timeoutMillis) throws IOException, SkyflowException {
+    /**
+     * Sends the request with the given connect timeout and timeout for each read, in milliseconds.
+     * Both must be positive: zero would mean wait forever.
+     */
+    public static String sendRequest(String method, URL url, JsonObject params, Map<String, String> headers,
+                                     int connectTimeoutMillis, int readTimeoutMillis)
+            throws IOException, SkyflowException {
 
         HttpURLConnection connection = null;
         BufferedReader in = null;
@@ -42,8 +48,8 @@ public final class HttpUtility {
 
         try {
             connection = (HttpURLConnection) url.openConnection();
-            connection.setConnectTimeout(timeoutMillis);
-            connection.setReadTimeout(timeoutMillis);
+            connection.setConnectTimeout(connectTimeoutMillis);
+            connection.setReadTimeout(readTimeoutMillis);
             connection.setRequestMethod(method);
             connection.setRequestProperty("Accept", "*/*");
             boolean hasContentType = headers != null && headers.containsKey("content-type");
