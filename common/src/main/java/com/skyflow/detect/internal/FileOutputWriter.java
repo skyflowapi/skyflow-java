@@ -77,8 +77,13 @@ public final class FileOutputWriter {
         if (!hasContent(outputs)) {
             return written;
         }
+        return writeOutputs(outputs, stripExtension(inputFileName), directory);
+    }
+
+    /** Writes the outputs with content into {@code directory}, or the working directory when it is null. */
+    static List<File> writeOutputs(List<FileOutput> outputs, String base, File directory) throws SkyflowException {
+        List<File> written = new ArrayList<>();
         File rootFile = directory == null ? new File(".") : directory;
-        String base = stripExtension(inputFileName);
         Set<String> used = new HashSet<>();
         try {
             Path root = rootFile.getAbsoluteFile().toPath().toRealPath();

@@ -544,6 +544,21 @@ public class FileOutputWriterTests {
         Assert.assertEquals(Collections.singletonList(new File(out, "processed-notes.txt")), written);
     }
 
+    @Test
+    public void outputDirectoryThatCannotBeResolvedFailsTheWrite() throws Exception {
+        File missing = new File(folder.getRoot(), "missing");
+        try {
+            FileOutputWriter.writeOutputs(
+                    Collections.singletonList(new FileOutput(b64("x"), "REDACTED_TEXT", DeidentifyFileDataFormat.TXT)),
+                    "notes", missing);
+            Assert.fail("expected SkyflowException");
+        } catch (SkyflowException e) {
+            Assert.assertTrue(e.getMessage(), e.getMessage().contains(missing.getPath()));
+            Assert.assertTrue(e.getCause() instanceof java.nio.file.NoSuchFileException);
+        }
+        Assert.assertFalse(missing.exists());
+    }
+
     @Test(expected = java.nio.file.NotDirectoryException.class)
     public void openDirectoryReportsErrorsOtherThanAccessDenied() throws Exception {
         File file = folder.newFile("not-a-directory");
