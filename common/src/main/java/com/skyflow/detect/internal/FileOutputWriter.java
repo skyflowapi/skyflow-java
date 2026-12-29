@@ -14,6 +14,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -120,7 +121,7 @@ public final class FileOutputWriter {
         boolean entities = type.toUpperCase(Locale.ROOT).contains(ENTITIES_TYPE);
         String extension;
         if (output.getProcessedFileExtension() != null) {
-            extension = output.getProcessedFileExtension().name().toLowerCase();
+            extension = output.getProcessedFileExtension().name().toLowerCase(Locale.ROOT);
         } else if (entities) {
             extension = "json";
         } else {
@@ -157,10 +158,10 @@ public final class FileOutputWriter {
     }
 
     /** @return the open directory, or null when it can be written but not listed */
-    static DirectoryStream<Path> openDirectory(Path root) {
+    static DirectoryStream<Path> openDirectory(Path root) throws IOException {
         try {
             return Files.newDirectoryStream(root);
-        } catch (IOException e) {
+        } catch (AccessDeniedException e) {
             return null;
         }
     }

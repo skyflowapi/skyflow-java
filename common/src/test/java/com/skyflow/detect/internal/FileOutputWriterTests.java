@@ -530,7 +530,24 @@ public class FileOutputWriterTests {
         Assert.assertFalse(FileOutputWriter.isSingleComponent("a/b"));
         Assert.assertFalse(FileOutputWriter.isSingleComponent("a\\b", '\\'));
         Assert.assertTrue(FileOutputWriter.isSingleComponent("a\\b", '/'));
+        Assert.assertTrue(FileOutputWriter.isSingleComponent("a.txt", '\\'));
         Assert.assertFalse(FileOutputWriter.isSingleComponent("a\0b"));
+    }
+
+    @Test
+    public void outputsWithoutContentAreSkippedAmongOnesWithContent() throws Exception {
+        File out = folder.newFolder("out");
+        List<File> written = FileOutputWriter.write(
+                Arrays.asList(null, new FileOutput(null, "REDACTED_TEXT", DeidentifyFileDataFormat.TXT),
+                        new FileOutput(b64("x"), "REDACTED_TEXT", DeidentifyFileDataFormat.TXT)),
+                TestDeidentifySource.BASE64, "notes.txt", out.getPath());
+        Assert.assertEquals(Collections.singletonList(new File(out, "processed-notes.txt")), written);
+    }
+
+    @Test(expected = java.nio.file.NotDirectoryException.class)
+    public void openDirectoryReportsErrorsOtherThanAccessDenied() throws Exception {
+        File file = folder.newFile("not-a-directory");
+        FileOutputWriter.openDirectory(file.toPath());
     }
 
     @Test
