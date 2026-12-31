@@ -1794,6 +1794,7 @@ The signed URL is a credential that expires after about 15 minutes. The SDK uses
   - A column whose upload fails in step B is `FAILED` (`"PUT failed: <status>"`); other columns and records are unaffected.
   - A column whose signed URL is not a valid `https` URL with a host is `FAILED` and nothing is sent for it.
   - In step B, a redirect to another `https` URL is followed. A redirect to a plain `http` URL is not followed, because it would send the file unencrypted, so the column is `FAILED` with that redirect's status (for example `"PUT failed: 307"`).
+  - In step B, a 301, 302, or 303 redirect turns the upload into a `GET` that carries no file, so the file isn't stored. The column is `FAILED` with that redirect's status, such as `"PUT failed: 302"`.
 
 ### Construct an upload files request
 
