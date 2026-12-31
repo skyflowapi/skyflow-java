@@ -33,17 +33,11 @@ public final class DetectController extends BaseDetectController<VaultConfig> {
         super(vaultConfig, credentials);
     }
 
-    /** Same precedence as the vault controller: environment variable, explicit vaultUrl, then cluster id and env. */
+    /** Same precedence as the vault controller. */
     @Override
     protected String resolveVaultUrl() throws SkyflowException {
-        String vaultUrl = Utils.getEnvVaultUrl();
-        if (vaultUrl == null || vaultUrl.isEmpty()) {
-            vaultUrl = getVaultConfig().getVaultUrl();
-        }
-        if (vaultUrl == null || vaultUrl.isEmpty()) {
-            vaultUrl = Utils.getVaultUrl(getVaultConfig().getClusterId(), getVaultConfig().getEnv());
-        }
-        return vaultUrl;
+        VaultConfig config = getVaultConfig();
+        return Utils.resolveVaultUrl(config.getVaultUrl(), config.getClusterId(), config.getEnv());
     }
 
     @Override

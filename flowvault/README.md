@@ -493,7 +493,7 @@ public class InitFlowVaultClient {
 | `setClusterId(String)` | required | The cluster portion of the vault URL — `https://{clusterId}.vault.skyflowapis.com`. |
 | `setEnv(Env)` | optional | `Env.DEV`, `Env.STAGE`, `Env.SANDBOX`, or `Env.PROD`. Defaults to `PROD`; passing `null` also resolves to `PROD`. |
 | `setCredentials(Credentials)` | optional | Credentials for this vault. Falls back to client-wide credentials, then `SKYFLOW_CREDENTIALS`. |
-| `setVaultUrl(String)` | optional | Full vault URL, when it cannot be derived from `clusterId` and `env`. |
+| `setVaultUrl(String)` | optional | Full vault URL, when it cannot be derived from `clusterId` and `env`. Takes precedence over `clusterId`. |
 | `setTimeout(Integer)` | optional | Overall call timeout in seconds, including retries. |
 | `setConnectTimeout(Integer)` | optional | Per-attempt connection timeout, in seconds. |
 | `setReadTimeout(Integer)` | optional | Per-attempt response-read timeout, in seconds. |
@@ -501,6 +501,8 @@ public class InitFlowVaultClient {
 | `setMaxRetries(Integer)` | optional | Retry attempts after the first failure. |
 | `setInitialRetryDelayMillis(Long)` | optional | Backoff before the first retry, in milliseconds. |
 | `setMaxRetryDelayMillis(Long)` | optional | Ceiling the exponential backoff grows to, in milliseconds. |
+
+> **The `VAULT_URL` environment variable.** Earlier versions let a `VAULT_URL` environment variable, or a `VAULT_URL` key in a `.env` file, override the vault URL for every vault. Now `vaultUrl`, or else `clusterId` and `env`, always wins, and `VAULT_URL` is used only when a `VaultConfig` sets neither. The SDK logs a warning once when it ignores `VAULT_URL`.
 
 ## Skyflow.builder() reference
 
@@ -1790,6 +1792,8 @@ The signed URL is a credential that expires after about 15 minutes. The SDK uses
   - A record that fails in step A (inside a 207 response) comes back with its `error` set and every column `SKIPPED`.
   - A column the vault returned no signed URL for is `SKIPPED`, with no error.
   - A column whose upload fails in step B is `FAILED` (`"PUT failed: <status>"`); other columns and records are unaffected.
+  - A column whose signed URL is not a valid `https` URL with a host is `FAILED` and nothing is sent for it.
+  - In step B, a redirect to another `https` URL is followed. A redirect to a plain `http` URL is not followed, because it would send the file unencrypted, so the column is `FAILED` with that redirect's status (for example `"PUT failed: 307"`).
 
 ### Construct an upload files request
 
@@ -2148,7 +2152,7 @@ switch (response.getStatus()) {
 }
 ```
 
-Outputs are written only when polling reached `SUCCESS`, the request was built from a local file, and the run delivered them as base64. A request built from a `PRESIGNED_URL` value has no local name to derive from, and presigned-URL outputs are not fetched, so in those cases read `getOutput()` and write the files yourself. Files are named `processed-<input name>.<extension>`, with the entities output as `processed-entities-<input name>.json` (and `processed-object-entities-<input name>.json` for PDFs, Office documents and images, which can carry visual objects; a plain-text file yields the first two only); `outputDirectory` is created if missing and defaults to the working directory. Polling blocks the calling thread.
+Outputs are written only when polling reached `SUCCESS`, the request was built from a local file, and the run delivered them as base64. A request built from a `PRESIGNED_URL` value has no local name to derive from, and presigned-URL outputs are not fetched, so in those cases read `getOutput()` and write the files yourself. Files are named `processed-<input name>.<extension>`, with the entities output as `processed-entities-<input name>.json` (and `processed-object-entities-<input name>.json` for PDFs, Office documents and images, which can carry visual objects; a plain-text file yields the first two only); `outputDirectory` is created if missing and defaults to the working directory. Every file is written directly inside that directory: an existing symbolic link at an output name is never followed, and a name that would resolve outside the directory fails with a `SkyflowException` instead of being written. Polling blocks the calling thread.
 
 As JSON, a submit-only response is just the run id, and a polled run that succeeded looks like this:
 
