@@ -12,7 +12,8 @@ public enum WarningLogs {
     UPLOAD_FILES_RECORD_MISMATCH("UploadFiles response record at index %s1 does not match the requested table or skyflow ID; its files were not uploaded."),
     INCOMPLETE_TOKENIZE_RESPONSE("Tokenize response did not account for all requested records."),
     BEARER_TOKEN_REGENERATION_AFTER_401_FAILED("Bearer token regeneration after 401 failed; returning the 401 response."),
-    BEARER_TOKEN_REGENERATION_RETURNED_REJECTED_TOKEN("Bearer token regeneration after 401 returned the rejected token; not resending.")
+    BEARER_TOKEN_REGENERATION_RETURNED_REJECTED_TOKEN("Bearer token regeneration after 401 returned the rejected token; not resending."),
+    VAULT_URL_ENV_IGNORED("The VAULT_URL environment variable is ignored because VaultConfig sets vaultUrl or clusterId. Remove VAULT_URL to silence this message.")
     ;
 
     private final String log;
