@@ -932,6 +932,14 @@ public final class VaultController extends VaultClient {
                         Utils.NO_SIGNED_URL_ERROR)));
                 continue;
             }
+            if (!Utils.isValidUrl(signedUrl.toString())) {
+                LogUtil.printErrorLog(Utils.parameterizedString(
+                        ErrorLogs.INVALID_SIGNED_URL.getLog(), column.getColumn()));
+                columns.add(CompletableFuture.completedFuture(new UploadFilesColumnResult(
+                        column.getColumn(), Utils.resolveUploadFileName(column), UploadStatus.FAILED,
+                        Utils.INVALID_SIGNED_URL_ERROR)));
+                continue;
+            }
             columns.add(CompletableFuture.supplyAsync(
                     () -> uploadColumn(column, signedUrl.toString()), executor));
         }
@@ -973,6 +981,10 @@ public final class VaultController extends VaultClient {
     private int putToSignedUrl(String signedUrl, RequestBody fileBody) throws IOException {
         Request request = new Request.Builder().url(signedUrl).put(fileBody).build();
         try (Response response = getSignedUrlHttpClient().newCall(request).execute()) {
+            // A 301, 302 or 303 turns the PUT into a GET without the file, so it was not stored.
+            if (!"PUT".equals(response.request().method()) && response.priorResponse() != null) {
+                return response.priorResponse().code();
+            }
             return response.code();
         }
     }

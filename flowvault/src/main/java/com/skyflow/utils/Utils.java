@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.google.gson.JsonObject;
 import com.skyflow.config.VaultConfig;
@@ -59,6 +60,7 @@ import com.skyflow.generated.rest.types.UpdateRecordData;
 import com.skyflow.generated.rest.types.Upsert;
 import com.skyflow.generated.rest.types.UpsertUpdateType;
 import com.skyflow.logs.ErrorLogs;
+import com.skyflow.logs.WarningLogs;
 import com.skyflow.utils.logger.LogUtil;
 import com.skyflow.vault.data.BulkDeleteTokensRequest;
 import com.skyflow.vault.data.BulkDeleteTokensResponse;
@@ -138,24 +140,55 @@ public final class Utils extends BaseUtils {
         return details;
     }
 
+    private static final String VAULT_URL_ENV_NAME = "VAULT_URL";
+
+    private static final AtomicBoolean VAULT_URL_IGNORED_CHECKED = new AtomicBoolean();
+
+    /** {@code VAULT_URL}, used only when VaultConfig sets neither vaultUrl nor clusterId. */
     public static String getEnvVaultUrl() throws SkyflowException {
-        try {
-            String vaultUrl = System.getenv("VAULT_URL");
-            if (vaultUrl == null) {
-                Dotenv dotenv = Dotenv.load();
-                vaultUrl = dotenv.get("VAULT_URL");
-            }
-            if (vaultUrl != null && vaultUrl.trim().isEmpty()) {
-                LogUtil.printErrorLog(ErrorLogs.EMPTY_VAULT_URL.getLog());
-                throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.EmptyVaultUrl.getMessage());
-            } else if (vaultUrl != null && !isValidUrl(vaultUrl)) {
-                LogUtil.printErrorLog(ErrorLogs.INVALID_VAULT_URL_FORMAT.getLog());
-                throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.InvalidVaultUrlFormat.getMessage());
-            }
+        String vaultUrl = readEnvVaultUrl();
+        if (vaultUrl != null && vaultUrl.trim().isEmpty()) {
+            LogUtil.printErrorLog(ErrorLogs.EMPTY_VAULT_URL.getLog());
+            throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.EmptyVaultUrl.getMessage());
+        } else if (vaultUrl != null && !isValidUrl(vaultUrl)) {
+            LogUtil.printErrorLog(ErrorLogs.INVALID_VAULT_URL_FORMAT.getLog());
+            throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.InvalidVaultUrlFormat.getMessage());
+        }
+        return vaultUrl;
+    }
+
+    static String readEnvVaultUrl() {
+        String vaultUrl = System.getenv(VAULT_URL_ENV_NAME);
+        if (vaultUrl != null) {
             return vaultUrl;
+        }
+        try {
+            return Dotenv.load().get(VAULT_URL_ENV_NAME);
         } catch (DotenvException e) {
             return null;
         }
+    }
+
+    /** VaultConfig's vaultUrl, else clusterId and env; {@code VAULT_URL} only as a fallback. */
+    public static String resolveVaultUrl(String vaultUrl, String clusterId, Env env) throws SkyflowException {
+        boolean hasVaultUrl = vaultUrl != null && !vaultUrl.isEmpty();
+        boolean hasClusterId = clusterId != null && !clusterId.trim().isEmpty();
+        if (hasVaultUrl || hasClusterId) {
+            // VAULT_URL used to override the config: say once that it no longer does.
+            if (VAULT_URL_IGNORED_CHECKED.compareAndSet(false, true) && readEnvVaultUrl() != null) {
+                LogUtil.printWarningLog(WarningLogs.VAULT_URL_ENV_IGNORED.getLog());
+            }
+            return hasVaultUrl ? vaultUrl : getVaultUrl(clusterId, env);
+        }
+        String envVaultUrl = getEnvVaultUrl();
+        if (envVaultUrl != null) {
+            return envVaultUrl;
+        }
+        return getVaultUrl(clusterId, env);
+    }
+
+    static void resetVaultUrlNotice() {
+        VAULT_URL_IGNORED_CHECKED.set(false);
     }
 
     public static boolean isValidUrl(String url) {
@@ -1775,6 +1808,9 @@ public final class Utils extends BaseUtils {
     /** Column error when the vault returned no signed URL for a requested column. */
     public static final String NO_SIGNED_URL_ERROR =
             "No signed URL was returned for this column; file was not uploaded.";
+
+    public static final String INVALID_SIGNED_URL_ERROR =
+            "The signed URL returned for this column is not a valid https URL; file was not uploaded.";
 
     /** Record error when some of a record's files were not uploaded; each column says why. */
     public static String uploadColumnsFailedError(int notUploaded, int total) {

@@ -192,6 +192,7 @@ public enum BaseErrorMessage {
     InvalidMaxAttemptsInPollOptions("%s0 Validation error. maxAttempts in pollOptions must be between 1 and 23."),
     OutputDirectoryWithoutPollOptions("%s0 Validation error. outputDirectory in deidentify file request requires pollOptions."),
     FailedToWriteOutputFile("%s0 Failed to write the processed output to %s1."),
+    OutputPathOutsideDirectory("%s0 Failed to write the processed output to %s1. The path is outside the output directory."),
     GetRunRequestNull("%s0 Validation error. GetRun request cannot be null."),
     ReidentifyFileRequestNull("%s0 Validation error. ReidentifyFile request cannot be null."),
     InvalidDataSourceInReidentifyFile("%s0 Validation error. Invalid dataSource in reidentify file request. Specify a ReidentifySourceType."),
