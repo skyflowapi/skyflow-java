@@ -28,10 +28,9 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 
 /**
- * The deprecated VAULT_URL setting: VaultConfig always wins, VAULT_URL is only a fallback, and
- * both using it and ignoring it are logged once, as warnings.
+ * The VAULT_URL setting: VaultConfig always wins, VAULT_URL is only a fallback, and ignoring it
+ * is logged once, as a warning.
  */
-@SuppressWarnings("deprecation")
 public class VaultUrlEnvTests {
 
     private static final Path ENV_FILE = Paths.get(".env");
@@ -60,8 +59,8 @@ public class VaultUrlEnvTests {
         Assume.assumeTrue("VAULT_URL is set in this environment", System.getenv("VAULT_URL") == null);
         originalEnvFile = Files.exists(ENV_FILE) ? Files.readAllBytes(ENV_FILE) : null;
         Files.deleteIfExists(ENV_FILE);
-        Utils.resetVaultUrlNotices();
-        LogUtil.setupLogger(LogLevel.WARN);  // the notices are warnings
+        Utils.resetVaultUrlNotice();
+        LogUtil.setupLogger(LogLevel.WARN);  // the notice is a warning
         Logger.getLogger(LogUtil.class.getName()).addHandler(capture);
         logs.clear();
     }
@@ -70,7 +69,7 @@ public class VaultUrlEnvTests {
     public void tearDown() throws IOException {
         Logger.getLogger(LogUtil.class.getName()).removeHandler(capture);
         LogUtil.setupLogger(LogLevel.ERROR);
-        Utils.resetVaultUrlNotices();
+        Utils.resetVaultUrlNotice();
         if (originalEnvFile != null) {
             Files.write(ENV_FILE, originalEnvFile);
         } else {
@@ -102,7 +101,6 @@ public class VaultUrlEnvTests {
         assertEquals("https://config.example.com",
                 Utils.resolveVaultUrl("https://config.example.com", "cluster1", Env.DEV));
         assertEquals(1, count(WarningLogs.VAULT_URL_ENV_IGNORED));
-        assertEquals(0, count(WarningLogs.VAULT_URL_ENV_DEPRECATED));
     }
 
     @Test
@@ -118,12 +116,11 @@ public class VaultUrlEnvTests {
     }
 
     @Test
-    public void vaultUrlEnvIsTheFallbackAndItsDeprecationIsLoggedOnce() throws Exception {
+    public void vaultUrlEnvIsTheFallbackAndUsingItLogsNothing()throws Exception {
         writeEnvVaultUrl("https://env.example.com");
         assertEquals("https://env.example.com", Utils.resolveVaultUrl(null, null, Env.DEV));
         assertEquals("https://env.example.com", Utils.resolveVaultUrl("", "  ", Env.DEV));
-        assertEquals(1, count(WarningLogs.VAULT_URL_ENV_DEPRECATED));
-        assertEquals(0, count(WarningLogs.VAULT_URL_ENV_IGNORED));
+        assertEquals(0, logs.size());
     }
 
     @Test
@@ -138,7 +135,6 @@ public class VaultUrlEnvTests {
     public void nothingIsLoggedWithoutVaultUrlEnv() throws Exception {
         assertEquals(CLUSTER_URL, Utils.resolveVaultUrl(null, "cluster1", Env.DEV));
         assertEquals(0, count(WarningLogs.VAULT_URL_ENV_IGNORED));
-        assertEquals(0, count(WarningLogs.VAULT_URL_ENV_DEPRECATED));
     }
 
     @Test

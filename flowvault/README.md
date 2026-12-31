@@ -502,7 +502,7 @@ public class InitFlowVaultClient {
 | `setInitialRetryDelayMillis(Long)` | optional | Backoff before the first retry, in milliseconds. |
 | `setMaxRetryDelayMillis(Long)` | optional | Ceiling the exponential backoff grows to, in milliseconds. |
 
-> **Deprecated: the `VAULT_URL` environment variable.** Earlier versions let a `VAULT_URL` environment variable, or a `VAULT_URL` key in a `.env` file, override the vault URL for every vault. Now `vaultUrl`, or else `clusterId` and `env`, always wins, and `VAULT_URL` is used only when a `VaultConfig` sets neither. The SDK logs a message once when it uses `VAULT_URL` and once when it ignores it. `VAULT_URL` support, including `Utils.getEnvVaultUrl()`, will be removed in a future release, so set `vaultUrl` or `clusterId` instead.
+> **The `VAULT_URL` environment variable.** Earlier versions let a `VAULT_URL` environment variable, or a `VAULT_URL` key in a `.env` file, override the vault URL for every vault. Now `vaultUrl`, or else `clusterId` and `env`, always wins, and `VAULT_URL` is used only when a `VaultConfig` sets neither. The SDK logs a warning once when it ignores `VAULT_URL`.
 
 ## Skyflow.builder() reference
 

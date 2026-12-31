@@ -142,14 +142,9 @@ public final class Utils extends BaseUtils {
 
     private static final String VAULT_URL_ENV_NAME = "VAULT_URL";
 
-    private static final AtomicBoolean VAULT_URL_DEPRECATION_LOGGED = new AtomicBoolean();
     private static final AtomicBoolean VAULT_URL_IGNORED_CHECKED = new AtomicBoolean();
 
-    /**
-     * @deprecated {@code VAULT_URL} is used only when VaultConfig sets neither vaultUrl nor
-     *             clusterId, and will be removed. Set vaultUrl or clusterId instead.
-     */
-    @Deprecated
+    /** {@code VAULT_URL}, used only when VaultConfig sets neither vaultUrl nor clusterId. */
     public static String getEnvVaultUrl() throws SkyflowException {
         String vaultUrl = readEnvVaultUrl();
         if (vaultUrl != null && vaultUrl.trim().isEmpty()) {
@@ -175,7 +170,6 @@ public final class Utils extends BaseUtils {
     }
 
     /** VaultConfig's vaultUrl, else clusterId and env; {@code VAULT_URL} only as a fallback. */
-    @SuppressWarnings("deprecation")
     public static String resolveVaultUrl(String vaultUrl, String clusterId, Env env) throws SkyflowException {
         boolean hasVaultUrl = vaultUrl != null && !vaultUrl.isEmpty();
         boolean hasClusterId = clusterId != null && !clusterId.trim().isEmpty();
@@ -188,16 +182,12 @@ public final class Utils extends BaseUtils {
         }
         String envVaultUrl = getEnvVaultUrl();
         if (envVaultUrl != null) {
-            if (VAULT_URL_DEPRECATION_LOGGED.compareAndSet(false, true)) {
-                LogUtil.printWarningLog(WarningLogs.VAULT_URL_ENV_DEPRECATED.getLog());
-            }
             return envVaultUrl;
         }
         return getVaultUrl(clusterId, env);
     }
 
-    static void resetVaultUrlNotices() {
-        VAULT_URL_DEPRECATION_LOGGED.set(false);
+    static void resetVaultUrlNotice() {
         VAULT_URL_IGNORED_CHECKED.set(false);
     }
 

@@ -13,7 +13,6 @@ public enum WarningLogs {
     INCOMPLETE_TOKENIZE_RESPONSE("Tokenize response did not account for all requested records."),
     BEARER_TOKEN_REGENERATION_AFTER_401_FAILED("Bearer token regeneration after 401 failed; returning the 401 response."),
     BEARER_TOKEN_REGENERATION_RETURNED_REJECTED_TOKEN("Bearer token regeneration after 401 returned the rejected token; not resending."),
-    VAULT_URL_ENV_DEPRECATED("The VAULT_URL environment variable is deprecated and will be removed in a future release. Set vaultUrl or clusterId in VaultConfig instead."),
     VAULT_URL_ENV_IGNORED("The VAULT_URL environment variable is ignored because VaultConfig sets vaultUrl or clusterId. Remove VAULT_URL to silence this message.")
     ;
 
