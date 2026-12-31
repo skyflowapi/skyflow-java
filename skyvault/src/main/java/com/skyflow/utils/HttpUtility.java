@@ -25,14 +25,6 @@ public final class HttpUtility {
     }
 
     public static String sendRequest(String method, URL url, JsonObject params, Map<String, String> headers) throws IOException, SkyflowException {
-        return sendRequest(method, url, params, headers, Constants.HttpUtilityExtra.CONNECTION_TIMEOUT_MILLIS,
-                Constants.HttpUtilityExtra.CONNECTION_TIMEOUT_MILLIS);
-    }
-
-    /** Timeouts are in milliseconds and must be positive (zero waits forever). */
-    public static String sendRequest(String method, URL url, JsonObject params, Map<String, String> headers,
-                                     int connectTimeoutMillis, int readTimeoutMillis)
-            throws IOException, SkyflowException {
 
         HttpURLConnection connection = null;
         BufferedReader in = null;
@@ -41,8 +33,6 @@ public final class HttpUtility {
 
         try {
             connection = (HttpURLConnection) url.openConnection();
-            connection.setConnectTimeout(connectTimeoutMillis);
-            connection.setReadTimeout(readTimeoutMillis);
             connection.setRequestMethod(method);
             connection.setRequestProperty("Accept", "*/*");
             boolean hasContentType = headers != null && headers.containsKey("content-type");

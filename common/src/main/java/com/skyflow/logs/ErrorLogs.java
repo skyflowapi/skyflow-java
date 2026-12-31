@@ -48,7 +48,6 @@ public enum ErrorLogs {
     CONNECTION_URL_IS_REQUIRED("Invalid connection config. Connection URL is required."),
     EMPTY_CONNECTION_URL("Invalid connection config. Connection URL can not be empty."),
     INVALID_CONNECTION_URL("Invalid connection config. Connection URL is not a valid URL."),
-    INVALID_CONNECTION_TIMEOUT("Invalid connection config. %s1 must be a positive number of seconds, at most %s2."),
     CREDENTIALS_IS_NULL("Invalid credentials. Credentials object can not be null."),
     MULTIPLE_TOKEN_GENERATION_MEANS_PASSED("Invalid credentials. Only one of 'path', 'credentialsString', 'token' or 'apiKey' is allowed."),
     NO_TOKEN_GENERATION_MEANS_PASSED("Invalid credentials. Any one of 'path', 'credentialsString', 'token' or 'apiKey' is required."),

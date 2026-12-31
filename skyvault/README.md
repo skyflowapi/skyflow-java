@@ -2263,8 +2263,6 @@ public class InvokeConnectionSchema {
 
 **pathParams, queryParams, requestHeader, requestBody** are the JSON objects represented as HashMaps, that will be sent through the connection integration url.
 
-**Timeouts:** each connection call waits at most 60 seconds to connect and at most 60 seconds between reads of the response. If the call takes longer, it fails with a `SkyflowException`. To change either limit for one connection, set `connectTimeout` or `readTimeout` (in seconds) on its `ConnectionConfig`. The read timeout limits the gap between reads, not the whole call, so a response that keeps arriving can take longer. Each value must be a positive number of seconds. An `updateConnectionConfig` call that leaves a timeout unset keeps the earlier value.
-
 ### An [example](https://github.com/skyflowapi/skyflow-java/blob/main/samples/src/main/java/com/example/connection/InvokeConnectionExample.java) of invokeConnection
 
 ```java
@@ -2303,7 +2301,6 @@ public class InvokeConnectionExample {
             connectionConfig.setConnectionId("<CONNECTION_ID>");  // Replace with actual connection ID
             connectionConfig.setConnectionUrl("https://connection.url.com"); // Replace with actual connection URL
             connectionConfig.setCredentials(credentials); // Set credentials for the connection
-            connectionConfig.setReadTimeout(120); // Optional: seconds to wait for each read of the response (default 60)
 
             // Initialize the Skyflow client with the connection configuration
             Skyflow skyflowClient = Skyflow.builder()
@@ -2738,8 +2735,7 @@ skyflowClient.addConnectionConfig(newConnectionConfig);
 // Retrieve the config for a specific connection
 ConnectionConfig config = skyflowClient.getConnectionConfig("<CONNECTION_ID>");
 
-// Update an existing connection config (match by connectionId).
-// Fields left unset (URL, credentials, connectTimeout, readTimeout) keep their earlier values.
+// Update an existing connection config (match by connectionId)
 skyflowClient.updateConnectionConfig(updatedConnectionConfig);
 
 // Remove a connection from the client

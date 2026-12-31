@@ -23,7 +23,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
@@ -61,7 +60,7 @@ public class ConnectionRequestFidelityTests {
     public void setup() throws Exception {
         controller = new ConnectionController(connectionConfig, credentials);
         PowerMockito.mockStatic(HttpUtility.class);
-        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any(), anyInt(), anyInt())).thenReturn("{}");
+        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any())).thenReturn("{}");
         when(HttpUtility.getRequestID()).thenReturn("req-fidelity-1");
     }
 
@@ -81,7 +80,7 @@ public class ConnectionRequestFidelityTests {
 
         PowerMockito.verifyStatic(HttpUtility.class);
         HttpUtility.sendRequest(methodCaptor.capture(), urlCaptor.capture(),
-                bodyCaptor.capture(), headersCaptor.capture(), anyInt(), anyInt());
+                bodyCaptor.capture(), headersCaptor.capture());
 
         Captured captured = new Captured();
         captured.method = methodCaptor.getValue();
@@ -154,7 +153,7 @@ public class ConnectionRequestFidelityTests {
                 RequestMethod.GET, RequestMethod.POST, RequestMethod.PUT, RequestMethod.DELETE}) {
             ConnectionController freshController = new ConnectionController(connectionConfig, credentials);
             PowerMockito.mockStatic(HttpUtility.class);
-            when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any(), anyInt(), anyInt())).thenReturn("{}");
+            when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any())).thenReturn("{}");
             when(HttpUtility.getRequestID()).thenReturn("req-fidelity-1");
 
             freshController.invoke(InvokeConnectionRequest.builder().method(method).build());
@@ -184,7 +183,7 @@ public class ConnectionRequestFidelityTests {
             }
         }
         PowerMockito.verifyStatic(HttpUtility.class, org.mockito.Mockito.never());
-        HttpUtility.sendRequest(anyString(), any(URL.class), any(), any(), anyInt(), anyInt());
+        HttpUtility.sendRequest(anyString(), any(URL.class), any(), any());
     }
 
     /**

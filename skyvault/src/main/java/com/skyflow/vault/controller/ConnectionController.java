@@ -31,10 +31,6 @@ public final class ConnectionController extends ConnectionClient {
         super(connectionConfig, credentials);
     }
 
-    static int timeoutMillis(Integer seconds) {
-        return seconds == null ? Constants.HttpUtilityExtra.CONNECTION_TIMEOUT_MILLIS : seconds * 1000;
-    }
-
     public InvokeConnectionResponse invoke(InvokeConnectionRequest invokeConnectionRequest) throws SkyflowException {
         LogUtil.printInfoLog(InfoLogs.INVOKE_CONNECTION_TRIGGERED.getLog());
         InvokeConnectionResponse connectionResponse;
@@ -67,9 +63,7 @@ public final class ConnectionController extends ConnectionClient {
                 }
             }
 
-            ConnectionConfig config = super.getConnectionConfig();
-            String response = HttpUtility.sendRequest(requestMethod.name(), new URL(filledURL), requestBody, headers,
-                    timeoutMillis(config.getConnectTimeout()), timeoutMillis(config.getReadTimeout()));
+            String response = HttpUtility.sendRequest(requestMethod.name(), new URL(filledURL), requestBody, headers);
             JsonObject data;
             try {
                 data = JsonParser.parseString(response).getAsJsonObject();

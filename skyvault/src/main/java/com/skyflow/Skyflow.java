@@ -270,13 +270,6 @@ public final class Skyflow extends BaseSkyflow<Skyflow, VaultConfig> {
             Credentials credentials = connectionConfig.getCredentials() != null ? connectionConfig.getCredentials() : previousConfig.getCredentials();
             previousConfig.setConnectionUrl(connectionURL);
             previousConfig.setCredentials(credentials);
-            // Unset timeouts keep their previous values.
-            if (connectionConfig.getConnectTimeout() != null) {
-                previousConfig.setConnectTimeout(connectionConfig.getConnectTimeout());
-            }
-            if (connectionConfig.getReadTimeout() != null) {
-                previousConfig.setReadTimeout(connectionConfig.getReadTimeout());
-            }
             return previousConfig;
         }
     }

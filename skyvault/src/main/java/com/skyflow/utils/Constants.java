@@ -19,9 +19,6 @@ public final class Constants extends BaseConstants {
 
     public static final class HttpUtilityExtra {
         public static final String SDK_GENERATED_PREFIX = "SDK-Generated-";
-        /** Default connect and read timeout for connection calls. */
-        public static final int CONNECTION_TIMEOUT_MILLIS = 60_000;
-        public static final int MAX_CONNECTION_TIMEOUT_SECONDS = Integer.MAX_VALUE / 1000;
         private HttpUtilityExtra() {}
     }
 

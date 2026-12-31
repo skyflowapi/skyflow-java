@@ -88,20 +88,6 @@ public class Validations extends BaseValidations {
             LogUtil.printErrorLog(ErrorLogs.INVALID_CONNECTION_URL.getLog());
             throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(), ErrorMessage.InvalidConnectionUrlFormat.getMessage());
         }
-        validateConnectionTimeout("connectTimeout", connectionConfig.getConnectTimeout());
-        validateConnectionTimeout("readTimeout", connectionConfig.getReadTimeout());
-    }
-
-    private static void validateConnectionTimeout(String name, Integer seconds) throws SkyflowException {
-        if (seconds == null) {
-            return;
-        }
-        if (seconds <= 0 || seconds > Constants.HttpUtilityExtra.MAX_CONNECTION_TIMEOUT_SECONDS) {
-            String max = String.valueOf(Constants.HttpUtilityExtra.MAX_CONNECTION_TIMEOUT_SECONDS);
-            LogUtil.printErrorLog(Utils.parameterizedString(ErrorLogs.INVALID_CONNECTION_TIMEOUT.getLog(), name, max));
-            throw new SkyflowException(ErrorCode.INVALID_INPUT.getCode(),
-                    Utils.parameterizedString(ErrorMessage.InvalidConnectionTimeout.getMessage(), name, max));
-        }
     }
 
     public static void validateInvokeConnectionRequest(InvokeConnectionRequest invokeConnectionRequest) throws SkyflowException {

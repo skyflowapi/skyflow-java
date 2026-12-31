@@ -28,7 +28,6 @@ import java.util.HashMap;
 import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
@@ -81,7 +80,7 @@ public class ConnectionControllerTests {
 
     @Test
     public void testInvoke_successWithDefaultRequest() throws Exception {
-        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any(), anyInt(), anyInt()))
+        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any()))
                 .thenReturn("{\"data\":\"test-value\"}");
         when(HttpUtility.getRequestID()).thenReturn(REQUEST_ID);
 
@@ -94,7 +93,7 @@ public class ConnectionControllerTests {
 
     @Test
     public void testInvoke_successWithGetMethod() throws Exception {
-        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any(), anyInt(), anyInt()))
+        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any()))
                 .thenReturn("{\"result\":\"ok\"}");
         when(HttpUtility.getRequestID()).thenReturn(REQUEST_ID);
 
@@ -108,7 +107,7 @@ public class ConnectionControllerTests {
 
     @Test
     public void testInvoke_successWithDeleteMethod() throws Exception {
-        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any(), anyInt(), anyInt()))
+        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any()))
                 .thenReturn("{\"deleted\":true}");
         when(HttpUtility.getRequestID()).thenReturn(REQUEST_ID);
 
@@ -122,7 +121,7 @@ public class ConnectionControllerTests {
 
     @Test
     public void testInvoke_successWithPutMethod() throws Exception {
-        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any(), anyInt(), anyInt()))
+        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any()))
                 .thenReturn("{\"updated\":true}");
         when(HttpUtility.getRequestID()).thenReturn(REQUEST_ID);
 
@@ -140,7 +139,7 @@ public class ConnectionControllerTests {
 
     @Test
     public void testInvoke_successWithObjectBody() throws Exception {
-        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any(), anyInt(), anyInt()))
+        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any()))
                 .thenReturn("{\"result\":\"ok\"}");
         when(HttpUtility.getRequestID()).thenReturn(REQUEST_ID);
 
@@ -158,7 +157,7 @@ public class ConnectionControllerTests {
 
     @Test
     public void testInvoke_withPathParams() throws Exception {
-        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any(), anyInt(), anyInt()))
+        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any()))
                 .thenReturn("{\"data\":\"ok\"}");
         when(HttpUtility.getRequestID()).thenReturn(REQUEST_ID);
 
@@ -176,7 +175,7 @@ public class ConnectionControllerTests {
 
     @Test
     public void testInvoke_withQueryParams() throws Exception {
-        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any(), anyInt(), anyInt()))
+        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any()))
                 .thenReturn("{\"data\":\"ok\"}");
         when(HttpUtility.getRequestID()).thenReturn(REQUEST_ID);
 
@@ -194,7 +193,7 @@ public class ConnectionControllerTests {
 
     @Test
     public void testInvoke_withRequestHeaders() throws Exception {
-        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any(), anyInt(), anyInt()))
+        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any()))
                 .thenReturn("{\"ok\":true}");
         when(HttpUtility.getRequestID()).thenReturn(REQUEST_ID);
 
@@ -212,7 +211,7 @@ public class ConnectionControllerTests {
 
     @Test
     public void testInvoke_nonJsonResponseWrappedUnderResponseKey() throws Exception {
-        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any(), anyInt(), anyInt()))
+        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any()))
                 .thenReturn("plain-text-response");
         when(HttpUtility.getRequestID()).thenReturn(REQUEST_ID);
 
@@ -228,7 +227,7 @@ public class ConnectionControllerTests {
 
     @Test
     public void testInvoke_responseContainsRequestId() throws Exception {
-        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any(), anyInt(), anyInt()))
+        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any()))
                 .thenReturn("{\"data\":\"ok\"}");
         when(HttpUtility.getRequestID()).thenReturn(REQUEST_ID);
 
@@ -242,7 +241,7 @@ public class ConnectionControllerTests {
 
     @Test
     public void testInvoke_errorsNullOnSuccess() throws Exception {
-        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any(), anyInt(), anyInt()))
+        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any()))
                 .thenReturn("{\"data\":\"ok\"}");
         when(HttpUtility.getRequestID()).thenReturn(REQUEST_ID);
 
@@ -257,7 +256,7 @@ public class ConnectionControllerTests {
 
     @Test
     public void testInvoke_ioExceptionThrowsSkyflowException() throws Exception {
-        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any(), anyInt(), anyInt()))
+        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any()))
                 .thenThrow(new IOException("connection refused"));
         when(HttpUtility.getRequestID()).thenReturn(REQUEST_ID);
 
@@ -272,7 +271,7 @@ public class ConnectionControllerTests {
 
     @Test
     public void testInvoke_skyflowExceptionFromSendRequestPropagates() throws Exception {
-        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any(), anyInt(), anyInt()))
+        when(HttpUtility.sendRequest(anyString(), any(URL.class), any(), any()))
                 .thenThrow(new SkyflowException("upstream error", new RuntimeException()));
         when(HttpUtility.getRequestID()).thenReturn(REQUEST_ID);
 
